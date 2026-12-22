@@ -17,6 +17,8 @@ export class Motion {
   seed: Pair = [...SEED_START];
   bend: Pair = [0.1, 0.06];
   light: Pair = [0.3, 0.35];
+  /** Cabeça de quem está no corredor: deslocamento em x e y e inclinação, em radianos. */
+  head: [number, number, number] = [0, 0, 0];
   private speed = 0;
   private spinSpeed = 0;
   private seedTarget: Pair = [...SEED_START];
@@ -37,6 +39,8 @@ export class Motion {
 
     if (input.shake) this.shake(calm ? 1.6 : 4, random);
 
+    this.moveHead(dt, calm, input.pointer);
+
     for (const i of [0, 1] as const) {
       this.seed[i] += (this.seedTarget[i] - this.seed[i]) * ease(calm ? 0.8 : 2, dt);
       const sway = calm ? 0 : 0.16 * Math.sin(this.time * (i ? 0.17 : 0.23) + i * 2);
@@ -44,6 +48,19 @@ export class Motion {
       this.bend[i] += (bend - this.bend[i]) * ease(1.6, dt);
       this.light[i] += (input.pointer[i] - this.light[i]) * ease(calm ? 1 : 4, dt);
     }
+  }
+
+  /** Balanço leve de quem flutua, inclinação nas curvas e paralaxe ao olhar para os lados. */
+  private moveHead(dt: number, calm: boolean, pointer: Frame['input']['pointer']) {
+    const t = this.time;
+    const target = calm
+      ? [0, 0, 0]
+      : [
+          0.022 * Math.sin(t * 0.61) + 0.011 * Math.sin(t * 1.13 + 1) - pointer[0] * 0.05,
+          0.026 * Math.sin(t * 0.47 + 2) + 0.009 * Math.sin(t * 1.37) - pointer[1] * 0.05,
+          0.02 * Math.sin(t * 0.33) + clamp(this.spinSpeed * 0.05, 0.08) - this.bend[0] * 0.05,
+        ];
+    for (const i of [0, 1, 2] as const) this.head[i] += ((target[i] ?? 0) - this.head[i]) * ease(1.4, dt);
   }
 
   private shake(distance: number, random: () => number) {

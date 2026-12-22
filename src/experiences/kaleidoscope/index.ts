@@ -10,14 +10,16 @@ import blurShader from './shaders/blur.frag.glsl?raw';
 import cosmosShader from './shaders/cosmos.frag.glsl?raw';
 import glassShader from './shaders/glass.frag.glsl?raw';
 import mirrorShader from './shaders/mirror.frag.glsl?raw';
+import raysShader from './shaders/rays.frag.glsl?raw';
 import showShader from './shaders/show.frag.glsl?raw';
 import toneShader from './shaders/tone.frag.glsl?raw';
 
 /** Lado da textura da nebulosa. Ela é suave, então não precisa acompanhar a tela. */
-const COSMOS_SIZE = 320;
+const COSMOS_SIZE = 448;
 
 const texture = () => ({ value: null as Texture | null });
 const vec2 = () => ({ value: new Vector2() });
+const vec3 = () => ({ value: new Vector3() });
 const color = () => ({ value: new Vector3() });
 
 function createPasses() {
@@ -31,11 +33,12 @@ function createPasses() {
     glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire, spread: { value: 1 } }),
     cosmos: new FullscreenPass(cosmosShader, { t, pal, deep, glow }),
     mirror: new FullscreenPass(mirrorShader, {
-      pal, simple: { value: false }, cosmos: texture(),
-      t, deep, glow, glass: texture(), nrm: texture(), res: vec2(), bend: vec2(), light: vec2(),
+      pal, wire, simple: { value: false }, cosmos: texture(),
+      t, deep, glow, glass: texture(), nrm: texture(), res: vec2(), bend: vec2(), light: vec2(), cam: vec3(),
       fly: { value: 0 }, spin: { value: 0 }, mirrors: { value: 6 }, tex: { value: 0 }, layers: { value: 0 },
     }),
     blur: new FullscreenPass(blurShader, { src: texture(), dir: vec2(), first: { value: 0 } }),
+    rays: new FullscreenPass(raysShader, { src: texture(), core: vec2() }),
     tone: new FullscreenPass(toneShader, { src: texture(), bloom: texture(), prev: texture(), limit: { value: 1 } }),
     show: new FullscreenPass(showShader, { src: texture() }),
   };
@@ -125,6 +128,7 @@ export class Kaleidoscope implements Experience {
     mirror.res.value.set(scene.width, scene.height);
     mirror.bend.value.set(...motion.bend);
     mirror.light.value.set(...motion.light);
+    mirror.cam.value.set(...motion.head);
     mirror.fly.value = motion.position;
     mirror.spin.value = motion.spin;
     mirror.tex.value = quality.textureSize;
@@ -137,9 +141,16 @@ export class Kaleidoscope implements Experience {
     this.blur(bloomB, bloomA, 3.4 / width, 0);
     this.blur(bloomA, bloomB, 0, 3.4 / height);
 
+    // Mesma projeção do passo dos espelhos: a luz fica no fim da curva do corredor.
+    const base = Math.min(scene.width, scene.height) * 0.7 + Math.max(scene.width, scene.height) * 0.3;
+    const rays = passes.rays.uniforms;
+    rays.src.value = bloomB.texture;
+    rays.core.value.set(0.5 + (motion.bend[0] * base) / scene.width / 4, 0.5 + (motion.bend[1] * base) / scene.height / 4);
+    passes.rays.render(renderer, bloomA);
+
     const tone = passes.tone.uniforms;
     tone.src.value = scene.texture;
-    tone.bloom.value = bloomB.texture;
+    tone.bloom.value = bloomA.texture;
     tone.prev.value = previous.texture;
     tone.limit.value = this.limit;
     passes.tone.render(renderer, current);

@@ -12,9 +12,14 @@ uniform vec3 pal[5];
 uniform vec3 wire;
 uniform float spread;   // 0: uma família por vez; 1: as três convivem no ladrilho
 
-const vec2 LIGHT = vec2(.55, .72);
-
 vec2 h22(vec2 p) { vec3 a = fract(p.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
+
+// Ruído suave com inclinação: devolve o valor e as duas derivadas.
+vec3 swell(vec2 p) {
+  vec2 i = floor(p), f = p - i, u = f * f * (3. - 2. * f), du = 6. * f * (1. - f);
+  float a = h22(i).x, b = h22(i + vec2(1, 0)).x, c = h22(i + vec2(0, 1)).x, d = h22(i + vec2(1, 1)).x, k = a - b - c + d;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * vec2(b - a + k * u.y, c - a + k * u.x));
+}
 
 // Peso de cacos, pétalas e treliças em uma célula. A soma é sempre 1.
 vec3 family(vec2 cell) {
@@ -62,11 +67,11 @@ void main() {
 
   // Cacos
   vec2 n = vec2(0);
-  float a = .74, gl = .5, line = 0.;
+  float a = .74, gl = .5, line = 0., lineSide = 0.;
   if (id.y < .2) { a = .10; c *= .6; gl = .9; }                       // vidro quase vazio
   else if (id.y < .5) {                                               // anéis gravados
     float s = sin(rad * 52. - t * .5);
-    c = mix(c, c2, smoothstep(-.2, .6, s) * .6);
+    c = mix(c, c2, smoothstep(-.2, .6, s) * .35);
     n = normalize(mr + 1e-4) * cos(rad * 52. - t * .5) * .28;
     a = .8;
   } else if (id.y < .78) {                                            // gema lapidada
@@ -119,32 +124,56 @@ void main() {
     lc = mix(pal[ci] * 1.5, lc, smoothstep(-.004, .004, hexa));
     vec2 ln = out_ * mix(.45, .22 * sign(far - .235), smoothstep(-.004, .004, hexa));
     line = max(smoothstep(.016, .009, star), smoothstep(.012, .006, abs(hexa))) * fam.z;
+    lineSide = abs(hexa) < star ? clamp(hexa / .010, -1., 1.) : clamp((far - .235) / .014, -1., 1.);
     float la = mix(.78, .34, smoothstep(.232, .238, far));
     c = mix(c, lc, fam.z); n = mix(n, ln, fam.z); a = mix(a, la, fam.z); gl = mix(gl, .95, fam.z);
   }
 
-  n += en * (1. - smoothstep(0., .17, e)) * .9 * (1. - fam.y);
-  c *= max(.62 + .75 * dot(n, LIGHT), .12);
-  c += c * smoothstep(.12, .045, border) * .9;                        // luz presa na borda do vidro
+  n += en * (1. - smoothstep(0., .13, e)) * .8 * (1. - fam.y);
+
+  // Matéria do vidro soprado: ondulação, veios de cor, bolhas presas e fuligem junto ao chumbo
+  float grainTurn = id2.x * 6.283;
+  vec2 along = mat2(cos(grainTurn), sin(grainTurn), -sin(grainTurn), cos(grainTurn)) * mr;
+  vec3 wave = swell(p * 4.3 + id * 9.), streak = swell(vec2(along.x * 3.2, along.y * 17.) + id * 31. + wave.x * 1.4);
+  n += wave.yz * .13 + (streak.x - .5) * vec2(-sin(grainTurn), cos(grainTurn)) * .16;
+  c *= .62 + .62 * streak.x + .30 * (wave.x - .5);
+  vec2 bg = along * vec2(9., 6.) + id * 7., bi = floor(bg), bh = h22(bi + id * 53.);
+  vec2 bubble = (bg - bi - .25 - .5 * bh) * vec2(1., .62);
+  float size = .05 + .10 * bh.x * bh.y, bd = length(bubble) / size, there = step(.62, h22(bi + 5.).y);
+  n += there * bubble / size * smoothstep(1.15, .85, bd) * smoothstep(.2, .9, bd) * .9;
+  c *= 1. + there * (.35 * smoothstep(.6, .0, bd) - .35 * smoothstep(.25, .0, abs(bd - 1.)));
+  c *= .38 + .62 * smoothstep(.015, .15, border);
 
   // Filigrana: flor da vida
   vec2 q = p * .92;
   q.y /= .8660;
   float row = floor(q.y + .5), l = 9.;
+  vec2 arc = vec2(0);
   for (int j = -1; j <= 1; j++) {
     float ry = row + float(j), ox = .5 * mod(ry, 2.), cx = floor(q.x - ox + .5);
     for (int i = -1; i <= 1; i++) {
       vec2 k = vec2(q.x - ox - cx - float(i), (q.y - ry) * .8660);
-      l = min(l, abs(length(k) - .5773));
+      float d = length(k) - .5773;
+      if (abs(d) < abs(l)) { l = d; arc = k; }
     }
   }
   float mask = smoothstep(.1, .5, sin(p.x * .9 + seed.y) + sin(p.y * 1.1 - t * .12)) * (1. - .8 * fam.z);
-  float cellWire = smoothstep(.034, .022, e) * (1. - .85 * fam.y);
-  float leafWire = smoothstep(.026, .015, border) * fam.y;
-  float w = max(max(cellWire, leafWire), max(line, smoothstep(.017, .007, l) * mask));
-  vec3 metal = wire * (.55 + .7 * smoothstep(-.6, .9, dot(en, LIGHT)) + .25 * sin(p.x * 3. + p.y * 4.));
+  // Chumbo e latão: cada fio é um cordão arredondado, com relevo próprio, e não uma linha pintada
+  float cellWire = smoothstep(.046, .036, e) * (1. - .85 * fam.y);
+  float leafWire = smoothstep(.034, .025, border) * fam.y;
+  float fine = smoothstep(.019, .011, abs(l)) * mask;
+  float w = max(max(cellWire, leafWire), max(line, fine));
+  vec2 cord = -en * clamp(e / .042, 0., 1.) * cellWire;
+  if (leafWire > cellWire) cord = normalize(mr + 1e-4) * clamp(border / .03, 0., 1.);
+  if (line > max(cellWire, leafWire)) cord = normalize(mr + 1e-4) * lineSide;
+  if (fine > max(line, max(cellWire, leafWire))) cord = normalize(arc + 1e-4) * clamp(l / .015, -1., 1.);
+  vec3 wear = swell(p * 21.);
+  cord = cord * .92 + wear.yz * .10;
+  vec3 alloy = mix(vec3(dot(wire, vec3(.3, .6, .1))) * vec3(1., .90, .76), wire, .35);
+  vec3 metal = alloy * (.40 + .60 * wear.x) * mix(.55, 1., max(fine, line));
   c = mix(c, metal, w);
+  n = mix(n, cord, w);
   a = mix(a, 1., w);
   oCol = vec4(sqrt(clamp(c / 4., 0., 1.)), a);
-  oNrm = vec4(clamp(n, -1., 1.) * .5 + .5, gl, 1.);
+  oNrm = vec4(clamp(n, -1., 1.) * .5 + .5, gl, w);
 }

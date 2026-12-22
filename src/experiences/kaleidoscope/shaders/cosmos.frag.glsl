@@ -17,6 +17,12 @@ float fbm(vec2 p) {
   for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7; a *= .5; }
   return s;
 }
+// Filamentos: o ruído dobrado sobre si mesmo forma fios finos de gás.
+float threads(vec2 p) {
+  float s = 0., a = .55;
+  for (int i = 0; i < 4; i++) { float n = 1. - abs(noise(p) * 2. - 1.); s += a * n * n; p = mat2(1.7, 1.1, -1.1, 1.7) * p + 1.9; a *= .5; }
+  return s;
+}
 void main() {
   vec2 p = (v * 2. - 1.) * 2.4;
   float r = length(p), turn = .35 / (r + .5) + t * .012;
@@ -27,8 +33,10 @@ void main() {
   float body = smoothstep(.36, .78, cloud);
   vec3 c = mix(pal[1], pal[4], smoothstep(.35, .65, q.x));
   c = mix(c, pal[0], smoothstep(.5, .72, q.y) * .7);
-  c = deep * .4 + c * body * 1.15 * (1. - .72 * dust);
-  c += glow * pow(body, 3.) * .55 * (1. - dust);
+  float gas = threads(p * 1.9 + q * 1.6 - t * .008);
+  float density = body * (.30 + 1.25 * gas * gas);
+  c = deep * .22 + c * density * 1.25 * (1. - .88 * dust);
+  c += glow * pow(density, 2.6) * .75 * (1. - dust);                    // regiões densas, acesas por dentro
   c += glow * (.5 * exp(-90. * r * r) + .10 * exp(-3. * r));            // núcleo de luz no centro
   o = vec4(sqrt(clamp(c / 4., 0., 1.)), 1.);
 }
