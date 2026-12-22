@@ -28,10 +28,10 @@ function createPasses() {
   const pal = { value: Array.from({ length: 5 }, () => new Vector3()) };
   const t = { value: 0 };
   return {
-    glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire }),
+    glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire, spread: { value: 1 } }),
     cosmos: new FullscreenPass(cosmosShader, { t, pal, deep, glow }),
     mirror: new FullscreenPass(mirrorShader, {
-      cosmos: texture(),
+      pal, simple: { value: false }, cosmos: texture(),
       t, deep, glow, glass: texture(), nrm: texture(), res: vec2(), bend: vec2(), light: vec2(),
       fly: { value: 0 }, spin: { value: 0 }, mirrors: { value: 6 }, tex: { value: 0 }, layers: { value: 0 },
     }),
@@ -113,12 +113,14 @@ export class Kaleidoscope implements Experience {
 
     passes.glass.uniforms.t.value = motion.time;
     passes.glass.uniforms.seed.value.set(...motion.seed);
+    passes.glass.uniforms.spread.value = quality.simple ? 0 : 1;
     passes.glass.render(renderer, glass);
     passes.cosmos.render(renderer, this.cosmos);
 
     const mirror = passes.mirror.uniforms;
     mirror.glass.value = glass.textures[0] ?? null;
     mirror.nrm.value = glass.textures[1] ?? null;
+    mirror.simple.value = quality.simple;
     mirror.cosmos.value = this.cosmos.texture;
     mirror.res.value.set(scene.width, scene.height);
     mirror.bend.value.set(...motion.bend);
