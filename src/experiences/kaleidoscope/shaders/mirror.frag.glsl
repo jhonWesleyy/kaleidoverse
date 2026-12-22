@@ -55,8 +55,9 @@ void main(){
   // metal envelhecido: a cor da paleta puxada para latão e prata
   vec3 alloy=mix(vec3(dot(wire,vec3(.3,.6,.1)))*vec3(1.,.90,.76),wire,.35);
   vec2 ray=uv; float seg=3.14159265/mirrors;
+  float dim=mix(.075,.02,smoothstep(.0,.35,lamp));                      // longe da luz, o que sobra atrás do vidro não se vê
   for(int i=0;i<14;i++){
-    if(i>=layers||max(T.r,max(T.g,T.b))<.02)break;
+    if(i>=layers||max(T.r,max(T.g,T.b))<dim)break;
     float k=floor(fly)+float(i)+1.,d=k-fly,m=mod(k,1024.);
     // cristal flutuando logo antes deste plano, repetido pelos espelhos
     float hc=h(m+37.),dc=d-.5;
@@ -69,10 +70,11 @@ void main(){
         float back=atan(wc.y,wc.x)-sc_*abs(bc),cb=cos(back),sb=sin(back);
         vec2 away=ray*.82; vec2 dir=vec2(cb*away.x+sb*away.y,(-sb*away.x+cb*away.y)*sc_);
         float lean=clamp(seg*.5,0.,.5); vec2 home=place*vec2(cos(lean),sin(lean));
-        mat3 M=turn(vec3(t*.21+hc*9.,t*.17+hc*31.,hc*17.));
-        vec3 ro=vec3(qc-home,0.)*M,rd=normalize(vec3(dir,1.)); rd=rd*M; ro-=rd;
-        float tn,tf,ridge; vec3 ni,no;
-        if(crystal(ro,rd,size,tn,tf,ni,no,ridge)){
+        vec3 ro=vec3(qc-home,0.),rd=normalize(vec3(dir,1.)); float along=dot(ro,rd);
+        // só quem passa pela esfera em volta da pedra paga pelo corte das facetas
+        bool close=dot(ro,ro)-along*along<1.35*size*size; mat3 M; float tn,tf,ridge; vec3 ni,no;
+        if(close){M=turn(vec3(t*.21+hc*9.,t*.17+hc*31.,hc*17.)); ro=ro*M;rd=rd*M;ro-=rd;}
+        if(close&&crystal(ro,rd,size,tn,tf,ni,no,ridge)){
           ni=M*ni;no=M*no;
           mat2 F=mat2(cb,sb,-sb,cb); ni.y*=sc_;no.y*=sc_; ni.xy=F*ni.xy;no.xy=F*no.xy;   // volta ao espaço da tela
           float thick=(tf-tn)/size,face=abs(ni.z),fres=pow(1.-face,3.);
@@ -99,13 +101,20 @@ void main(){
     }
     vec2 w=ray*d*.82-bend*d*d*.032+cam.xy;
     float r=length(w),h1=h(m),h2=h(m+91.);
+    float open=hall(k),band=0.,z=d/N; bool grand=mandala(k);
+    // foco: a lente mira o meio do corredor e o que passa rente ao rosto desfoca
+    float defocus=.05*smoothstep(1.5,.25,d),soft=px*d+defocus;
+    // a placa tem espessura: por dentro da abertura se vê a parede do recorte
+    float deepWall=grand?.12:.085,rb=r*(1.+deepWall/d);
+    // dentro da menor abertura possível não há nada a desenhar: pula antes das contas caras
+    float least=grand?.30:mix((.46+.16*h2)*(1.+2.6*z*z*z),.90,open);
+    if(rb<least-defocus)continue;
     // dobra angular: o par de espelhos
     float th=atan(w.y,w.x)+spin*(h1>.5?1.:-1.)*(.6+h2)+h1*6.2832;
     float b=mod(th,2.*seg)-seg,sg=b<0.?-1.:1.,A=abs(b);
     vec2 q=r*vec2(cos(A),sin(A));
-    float open=hall(k),band=0.; bool grand=mandala(k);
     // abertura central recortada em pétalas
-    float s=A/seg,hole=.46+.16*h2+.10*(h1>.4?s*s:1.-s*s),z=d/N;
+    float s=A/seg,hole=.46+.16*h2+.10*(h1>.4?s*s:1.-s*s);
     hole*=1.+2.6*z*z*z;                                                  // ao longe as pétalas se abrem e mostram o cosmos
     hole=mix(hole,1.02+.12*cos(A*mirrors*2.+h1*6.),open);
     float edge=mix(2.3+.09*cos(A*mirrors*2.),hole+.46+.08*h1,open),bandEdge=9.;
@@ -115,10 +124,6 @@ void main(){
       float e1=.74+.13*(1.-s*s),e2=1.36+.17*s*s;
       band=step(e1,r)+step(e2,r); bandEdge=min(abs(r-e1),abs(r-e2));
     }
-    // foco: a lente mira o meio do corredor e o que passa rente ao rosto desfoca
-    float defocus=.05*smoothstep(1.5,.25,d),soft=px*d+defocus;
-    // a placa tem espessura: por dentro da abertura se vê a parede do recorte
-    float deepWall=grand?.12:.085,rb=r*(1.+deepWall/d);
     float in_=smoothstep(hole-defocus,hole+.006+soft,rb);
     in_*=1.-smoothstep(edge-soft,edge+.004+defocus,r);
     if(in_<=0.)continue;

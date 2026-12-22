@@ -16,6 +16,9 @@ import toneShader from './shaders/tone.frag.glsl?raw';
 
 /** Lado da textura da nebulosa. Ela é suave, então não precisa acompanhar a tela. */
 const COSMOS_SIZE = 448;
+/** Menor lado da imagem, em pixels, até onde o ladrilho reduzido basta. */
+const NARROW = 900;
+const NARROW_GLASS = 768;
 
 const texture = () => ({ value: null as Texture | null });
 const vec2 = () => ({ value: new Vector2() });
@@ -66,9 +69,10 @@ export class Kaleidoscope implements Experience {
   private quality!: QualityLevel;
   private halfFloat = false;
   private passes!: ReturnType<typeof createPasses>;
-  private glass!: WebGLRenderTarget;
+  private glass: WebGLRenderTarget | null = null;
   private cosmos!: WebGLRenderTarget;
   private targets: ReturnType<typeof createTargets> | null = null;
+  private glassSize = 0;
   private limit = 1;
   /** Verdadeiro quando não há quadro anterior para o limitador comparar. */
   private fresh = true;
@@ -79,7 +83,7 @@ export class Kaleidoscope implements Experience {
     this.quality = quality;
     this.halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     this.passes = createPasses();
-    this.glass = glassTarget(quality.textureSize);
+    this.fitGlass();
     this.cosmos = imageTarget(COSMOS_SIZE, COSMOS_SIZE, this.halfFloat);
     renderer.domElement.addEventListener('webglcontextrestored', this.onRestored);
   }
@@ -87,6 +91,7 @@ export class Kaleidoscope implements Experience {
   resize(width: number, height: number) {
     const before = this.targets;
     this.targets = createTargets(width, height, this.halfFloat);
+    this.fitGlass();
     if (before && !this.fresh) {
       // Leva a imagem atual para o novo tamanho: trocar a qualidade não pode piscar.
       this.passes.show.uniforms.src.value = before.previous.texture;
@@ -96,11 +101,8 @@ export class Kaleidoscope implements Experience {
   }
 
   setQuality(quality: QualityLevel) {
-    if (quality.textureSize !== this.quality.textureSize) {
-      this.glass.dispose();
-      this.glass = glassTarget(quality.textureSize);
-    }
     this.quality = quality;
+    this.fitGlass();
   }
 
   update(frame: Frame) {
@@ -110,8 +112,9 @@ export class Kaleidoscope implements Experience {
   }
 
   render() {
-    if (!this.targets) return;
-    const { passes, renderer, targets, glass, motion, quality } = this;
+    const { targets, glass } = this;
+    if (!targets || !glass) return;
+    const { passes, renderer, motion, quality } = this;
     const { scene, bloomA, bloomB, current, previous } = targets;
 
     passes.glass.uniforms.t.value = motion.time;
@@ -131,7 +134,7 @@ export class Kaleidoscope implements Experience {
     mirror.cam.value.set(...motion.head);
     mirror.fly.value = motion.position;
     mirror.spin.value = motion.spin;
-    mirror.tex.value = quality.textureSize;
+    mirror.tex.value = this.glassSize;
     mirror.layers.value = quality.layers;
     passes.mirror.render(renderer, scene);
 
@@ -166,10 +169,22 @@ export class Kaleidoscope implements Experience {
   dispose() {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onRestored);
     for (const pass of Object.values(this.passes)) pass.dispose();
-    this.glass.dispose();
+    this.glass?.dispose();
+    this.glass = null;
     this.cosmos.dispose();
     if (this.targets) for (const target of Object.values(this.targets)) target.dispose();
     this.targets = null;
+  }
+
+  /** Em tela estreita, como a do celular, um ladrilho menor já tem mais detalhe do que os pixels mostram. */
+  private fitGlass() {
+    const { targets, quality } = this;
+    const narrow = targets !== null && Math.min(targets.scene.width, targets.scene.height) <= NARROW;
+    const size = narrow ? Math.min(quality.textureSize, NARROW_GLASS) : quality.textureSize;
+    if (this.glass && size === this.glassSize) return;
+    this.glass?.dispose();
+    this.glass = glassTarget(size);
+    this.glassSize = size;
   }
 
   private blur(from: WebGLRenderTarget, to: WebGLRenderTarget, x: number, y: number, first = false) {

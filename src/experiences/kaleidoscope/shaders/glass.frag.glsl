@@ -51,6 +51,7 @@ void main() {
   float e = 9.;
   vec2 en = vec2(0);
   for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    if (abs(i) + abs(j) > 3) continue;                                // os cantos nunca tocam a célula
     vec2 o = mg + vec2(i, j), r = o + center(g + o) - f, k = r - mr;
     if (dot(k, k) > 1e-4) {
       k = normalize(k);
@@ -145,11 +146,12 @@ void main() {
   c *= .38 + .62 * smoothstep(.015, .15, border);
 
   // Filigrana: flor da vida
+  float mask = smoothstep(.1, .5, sin(p.x * .9 + seed.y) + sin(p.y * 1.1 - t * .12)) * (1. - .8 * fam.z);
   vec2 q = p * .92;
   q.y /= .8660;
   float row = floor(q.y + .5), l = 9.;
   vec2 arc = vec2(0);
-  for (int j = -1; j <= 1; j++) {
+  if (mask > 0.) for (int j = -1; j <= 1; j++) {
     float ry = row + float(j), ox = .5 * mod(ry, 2.), cx = floor(q.x - ox + .5);
     for (int i = -1; i <= 1; i++) {
       vec2 k = vec2(q.x - ox - cx - float(i), (q.y - ry) * .8660);
@@ -157,7 +159,6 @@ void main() {
       if (abs(d) < abs(l)) { l = d; arc = k; }
     }
   }
-  float mask = smoothstep(.1, .5, sin(p.x * .9 + seed.y) + sin(p.y * 1.1 - t * .12)) * (1. - .8 * fam.z);
   // Chumbo e latão: cada fio é um cordão arredondado, com relevo próprio, e não uma linha pintada
   float cellWire = smoothstep(.046, .036, e) * (1. - .85 * fam.y);
   float leafWire = smoothstep(.034, .025, border) * fam.y;
