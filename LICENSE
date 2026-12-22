@@ -1,0 +1,57 @@
+LICENÇA PROPRIETÁRIA DO KALEIDOVERSE
+Versão 1.0, 22 de dezembro de 2026
+
+Copyright (c) 2026 Jhonatta Wesley (https://github.com/jhonWesleyy).
+Todos os direitos reservados.
+
+Esta não é uma licença de código aberto. O código está visível ao público
+apenas para consulta.
+
+1. Definições
+   "Obra" é todo o conteúdo deste repositório: código-fonte, shaders, imagens,
+   sons, textos, marca e documentação, no todo ou em parte.
+   "Titular" é a pessoa indicada no aviso de copyright acima.
+
+2. O que é permitido
+   a) Ler a Obra neste repositório.
+   b) Executar a Obra, sem modificação, no próprio aparelho, para avaliação
+      pessoal e sem fins comerciais.
+   c) Usar o site oficial do Kaleidoverse.
+
+3. O que é proibido sem autorização prévia e por escrito do Titular
+   a) Distribuir, publicar, hospedar, compartilhar ou transmitir a Obra ou
+      cópias dela, com ou sem modificação, de graça ou não.
+   b) Vender, alugar, licenciar, sublicenciar ou explorar comercialmente a
+      Obra, inclusive como parte de outro produto ou serviço.
+   c) Modificar a Obra ou criar obras derivadas.
+   d) Remover ou alterar avisos de autoria, de copyright ou esta licença.
+
+4. Termos do GitHub
+   Esta licença não limita os direitos que os Termos de Serviço do GitHub dão
+   aos usuários da plataforma, como ver o repositório e fazer fork dele dentro
+   do próprio GitHub. Nenhum outro direito é concedido.
+
+5. Componentes de terceiros
+   Bibliotecas, fontes e outros componentes de terceiros continuam sob as
+   licenças de seus autores.
+
+6. Direitos previstos em lei
+   Nada aqui limita usos que a lei aplicável permite sem autorização do autor.
+
+7. Encerramento
+   As permissões da seção 2 terminam automaticamente se qualquer condição desta
+   licença for descumprida.
+
+8. Ausência de garantia
+   A OBRA É FORNECIDA "NO ESTADO EM QUE SE ENCONTRA", SEM GARANTIA DE QUALQUER
+   TIPO. NA MEDIDA PERMITIDA PELA LEI, O TITULAR NÃO RESPONDE POR DANOS
+   DECORRENTES DO USO DA OBRA.
+
+Pedidos de autorização: abra uma issue no repositório oficial.
+
+-------------------------------------------------------------------------------
+English summary (the Portuguese text above prevails): all rights reserved. You
+may read this repository and run the unmodified work locally for personal,
+non-commercial evaluation. Distribution, sale, commercial use, modification and
+derivative works are prohibited without prior written permission. Rights granted
+to GitHub users by the GitHub Terms of Service are not affected.

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Kaleidoscope Kaleidoverse</title>
+<meta name="claude:search" content="Protótipo de caleidoscópio generativo em tela cheia: um corredor infinito de vitrais espelhados desenhado por shader WebGL. A pessoa viaja com scroll ou arraste, gira os espelhos, embaralha as peças, troca a paleta e a qualidade, e acompanha um medidor de fps. Arte generativa, kaleidoscope, túnel psicodélico, visual interativo.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Federo&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#f6eee6;--soft:#cdbfc6;--panel:rgba(22,9,25,.86);--line:rgba(246,238,230,.24);--accent:#ff8f78}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#12061a;color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas:active{cursor:grabbing}
+h1,h2{font-family:Federo,Georgia,serif;font-weight:400;margin:0;line-height:1.05}
+button,select{font:500 15px/1 Figtree,system-ui,sans-serif;color:var(--ink);min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--panel);padding:0 18px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button[aria-pressed=true],button[aria-expanded=true]{background:var(--ink);color:#1a0a1e}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+.ui{transition:opacity .5s}
+.idle .ui:not(:focus-within){opacity:0;pointer-events:none}
+.top{position:fixed;top:max(14px,env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));pointer-events:none}
+.top h2{font-size:22px;text-shadow:0 1px 10px #12061a,0 0 3px #12061a}
+#meter{position:fixed;top:max(14px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));background:var(--panel);border-radius:14px;padding:8px 14px;text-align:right;font-size:13px;line-height:1.35;color:var(--soft);font-variant-numeric:tabular-nums;pointer-events:none}
+#meter b{font-size:22px;font-weight:600;color:var(--ink);line-height:1.1}
+.bar{position:fixed;bottom:max(16px,env(safe-area-inset-bottom,0px));left:0;right:0;display:flex;justify-content:center;gap:8px;padding:0 12px;pointer-events:none}
+.bar button{pointer-events:auto}
+#panel{position:fixed;bottom:calc(max(16px,env(safe-area-inset-bottom,0px)) + 56px);left:50%;transform:translateX(-50%);width:min(430px,calc(100% - 24px));max-height:calc(100% - 170px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:18px 20px;display:grid;gap:16px}
+#panel label,#panel legend{display:flex;justify-content:space-between;font-weight:500;padding:0;width:100%}
+#panel output{color:var(--soft)}
+fieldset{border:0;margin:0;padding:0}
+.opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.opts button{padding:0 4px;font-size:14px;background:none}
+.opts button[aria-pressed=true]{background:var(--ink)}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--accent);cursor:pointer}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row p,.help{margin:0;font-size:14px;color:var(--soft)}
+.row button{flex:none;background:none}
+.row button[aria-pressed=true]{background:var(--ink)}
+
+#intro{position:fixed;inset:0;display:grid;align-items:end;overflow:auto;background:linear-gradient(transparent 12%,rgba(18,6,26,.93) 66%)}
+#intro>div{padding:24px max(24px,6vw) max(32px,env(safe-area-inset-bottom,0px));max-width:760px}
+#intro h1{font-size:clamp(44px,9vw,84px)}
+#intro p{max-width:56ch;margin:14px 0}
+#intro .go{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+#intro button{min-height:52px;border-radius:26px;padding:0 24px;font-size:16px}
+#intro .main{background:var(--ink);color:#1a0a1e;border-color:var(--ink);font-weight:600}
+#fail{position:fixed;inset:0;display:grid;place-content:center;padding:24px;background:#12061a;text-align:center}
+@media(max-width:480px){.bar{gap:6px}.bar button{padding:0 13px;font-size:14px}#full{display:none}}
+@media(prefers-reduced-motion:reduce){.ui{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="img" aria-label="Caleidoscópio generativo: um corredor infinito de vitrais espelhados"></canvas>
+
+<div class="top ui" id="top" hidden><h2>Kaleidoscope</h2></div>
+<div id="meter" hidden><b><span id="fps">–</span> fps</b><br><span id="info"></span></div>
+
+<section id="panel" class="ui" aria-label="Ajustes" hidden>
+  <div><label for="mirrors">Espelhos <output id="mirrorsOut" for="mirrors"></output></label>
+  <input id="mirrors" type="range" min="3" max="14" step="1"></div>
+  <fieldset><legend>Atmosfera</legend><div class="opts" id="pals"></div></fieldset>
+  <fieldset><legend>Qualidade</legend><div class="opts" id="quals"></div></fieldset>
+  <div class="row"><p><b>Movimento reduzido</b><br>Viagem lenta, sem balanço</p><button id="calm" aria-pressed="false">Ativar</button></div>
+  <div class="row"><p><b>Medidor de fps</b><br><span id="avg">Medindo…</span></p><button id="copy">Copiar</button></div>
+  <p class="help" id="help"></p>
+</section>
+
+<nav class="bar ui" id="bar" aria-label="Controles" hidden>
+  <button id="shake">Embaralhar</button>
+  <button id="pause" aria-pressed="false">Pausar</button>
+  <button id="full">Tela cheia</button>
+  <button id="cfg" aria-expanded="false" aria-controls="panel">Ajustes</button>
+</nav>
+
+<main id="intro"><div>
+  <h1>Kaleidoscope</h1>
+  <p>Um corredor infinito de vitrais espelhados, gerado ao vivo no seu navegador.</p>
+  <p><b>Aviso de fotossensibilidade:</b> há movimento contínuo, cores intensas e padrões repetitivos. O brilho muda de forma gradual para evitar flashes, mas isso não garante segurança para quem tem epilepsia fotossensível. Se sentir desconforto, pare e olhe para longe da tela.</p>
+  <div class="go"><button class="main" id="go">Entrar</button><button id="goCalm">Entrar com movimento reduzido</button></div>
+</div></main>
+<div id="fail" hidden><p id="failMsg"></p></div>
+
+<!-- Passo 1: as peças de vidro. Desenha um ladrilho com cor, cobertura e relevo. -->
+<script type="x-shader" id="fsGlass">
+layout(location=0) out vec4 oCol; layout(location=1) out vec4 oNrm;
+uniform float t; uniform vec2 seed; uniform vec3 pal[5]; uniform vec3 wire;
+vec2 h22(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.xx+a.yz)*a.zy);}
+void main(){
+  vec2 p=v*3.4+seed;
+  p+=.16*vec2(sin(p.y*1.7+t*.31),cos(p.x*1.9-t*.23));
+  // Voronoi com distância exata até a borda: cada célula é um caco de vidro
+  vec2 g=floor(p),f=p-g,mg=vec2(0),mr=vec2(0); float md=9.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 o=vec2(i,j),r=o+.5+.4*sin(t*.33+6.283*h22(g+o))-f; float d=dot(r,r);
+    if(d<md){md=d;mr=r;mg=o;}
+  }
+  float e=9.; vec2 en=vec2(0);
+  for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){
+    vec2 o=mg+vec2(i,j);vec2 r=o+.5+.4*sin(t*.33+6.283*h22(g+o))-f,k=r-mr;
+    if(dot(k,k)>1e-4){k=normalize(k);float d=dot(.5*(mr+r),k);if(d<e){e=d;en=k;}}
+  }
+  vec2 id=h22(g+mg+17.),id2=h22(g+mg+71.); float rad=length(mr);
+  int ci=int(id.x*4.999);
+  vec3 c=pal[ci], c2=pal[(ci+1)%5];
+  vec2 n=en*(1.-smoothstep(0.,.17,e))*.9; float a=.74,gl=.5;
+  if(id.y<.2){a=.10;c*=.6;gl=.9;}                                   // vidro quase vazio
+  else if(id.y<.5){                                                   // anéis gravados
+    float s=sin(rad*52.-t*.5); c=mix(c,c2,smoothstep(-.2,.6,s)*.6); n+=normalize(mr+1e-4)*cos(rad*52.-t*.5)*.28; a=.8;
+  }else if(id.y<.78){                                                 // gema lapidada
+    float k=6.+floor(id2.x*4.),x=(atan(mr.y,mr.x)/6.2832+.5)*k,fx=fract(x)-.5,q=(floor(x)+.5)/k*6.2832-3.14159;
+    vec2 fd=vec2(cos(q),sin(q)); float q2=q+sign(fx)*6.2832/k,aa=clamp(.004*k/max(rad,.01),.001,.5);
+    float tb=smoothstep(.13,.15,dot(mr,fd));
+    fd=mix(fd,vec2(cos(q2),sin(q2)),.5*smoothstep(.5-aa,.5,abs(fx)));                     // suaviza a aresta entre facetas
+    n+=fd*.6*tb; c=mix(c*1.25,c2,tb*.35); gl=1.; a=.84;
+  }else{                                                              // opala
+    float w=sin(p.x*5.+2.*sin(p.y*4.+t*.4))*sin(p.y*6.-t*.3);
+    c=mix(c,c2,.5+.5*w); n+=.3*vec2(cos(p.x*5.),cos(p.y*6.))*w; gl=.8; a=.66;
+  }
+  float li=.62+.75*dot(n,vec2(.55,.72)); c*=max(li,.12);
+  c+=c*smoothstep(.12,.045,e)*.9;                                     // luz presa na borda do vidro
+  // Filigrana: flor da vida
+  vec2 q=p*.92; q.y/=.8660; float row=floor(q.y+.5),l=9.;
+  for(int j=-1;j<=1;j++){float ry=row+float(j),ox=.5*mod(ry,2.);float cx=floor(q.x-ox+.5);
+    for(int i=-1;i<=1;i++){vec2 k=vec2(q.x-ox-cx-float(i),(q.y-ry)*.8660);l=min(l,abs(length(k)-.5773));}}
+  float mask=smoothstep(.1,.5,sin(p.x*.9+seed.y)+sin(p.y*1.1-t*.12));
+  float fil=smoothstep(.017,.007,l)*mask;
+  float w=max(smoothstep(.034,.022,e),fil);
+  vec3 metal=wire*(.55+.7*smoothstep(-.6,.9,dot(en,vec2(.55,.72)))+.25*sin(p.x*3.+p.y*4.));
+  c=mix(c,metal,w); a=mix(a,1.,w);
+  oCol=vec4(sqrt(clamp(c/4.,0.,1.)),a); oNrm=vec4(clamp(n,-1.,1.)*.5+.5,gl,1.);
+}
+</script>
+
+<!-- Passo 2: os espelhos. Atravessa N planos em profundidade, cada um dobrado em simetria. -->
+<script type="x-shader" id="fsMirror">
+layout(location=0) out vec4 o;
+uniform sampler2D glass,nrm; uniform vec2 res,bend,light; uniform float fly,spin,mirrors,tex,t; uniform int layers;
+uniform vec3 deep,glow;
+float h(float n){return fract(sin(n*12.9898)*43758.5453);}
+void main(){
+  vec2 uv=(v*2.-1.)*res/mix(min(res.x,res.y),max(res.x,res.y),.3);
+  float px=2./mix(min(res.x,res.y),max(res.x,res.y),.3);
+  vec3 col=vec3(0); float T=1.; float N=float(layers);
+  vec2 far=bend*.5; float lamp=exp(-1.5*length(uv-far));
+  vec2 ray=uv; float seg=3.14159265/mirrors;
+  for(int i=0;i<14;i++){
+    if(i>=layers||T<.02)break;
+    float k=floor(fly)+float(i)+1.,d=k-fly,m=mod(k,1024.);
+    vec2 w=ray*d*.82-bend*d*d*.032;
+    float r=length(w),h1=h(m),h2=h(m+91.);
+    // dobra angular: o par de espelhos
+    float th=atan(w.y,w.x)+spin*(h1>.5?1.:-1.)*(.6+h2)+h1*6.2832;
+    float b=mod(th,2.*seg)-seg,sg=b<0.?-1.:1.,A=abs(b);
+    vec2 q=r*vec2(cos(A),sin(A));
+    // abertura central recortada em pétalas
+    float s=A/seg,hole=.46+.16*h2+.10*(h1>.4?s*s:1.-s*s);
+    float in_=smoothstep(hole,hole+.012+px*d,r);
+    if(in_<=0.)continue;
+    float sc=.42+.2*h2;
+    vec2 u=q*sc+vec2(h1,h2)*2.; vec2 mu=mod(u,2.),fl=vec2(mu.x>1.?-1.:1.,mu.y>1.?-1.:1.);
+    vec2 st=1.-abs(mu-1.);
+    float lod=max(0.,log2(px*d*.82*sc*tex)-.35);
+    vec4 g=textureLod(glass,st,lod); vec4 nn=textureLod(nrm,st,lod);
+    vec3 c=g.rgb*g.rgb*4.; vec2 n=(nn.xy*2.-1.)*fl;
+    // aro luminoso da abertura
+    float rim=smoothstep(.055,.03,r-hole); c=mix(c,glow*1.3*(.6+.4*sin(A*mirrors*8.+t*.3)),rim*.85); float a=mix(g.a,1.,rim);
+    n=mix(n,vec2(-.7,0.),rim);
+    // devolve o relevo ao espaço da tela, desfazendo a dobra
+    n.y*=sg; float ro=atan(w.y,w.x)-sg*A; float cs=cos(ro),sn=sin(ro); n=mat2(cs,sn,-sn,cs)*n;
+    a*=in_*smoothstep(.12,1.0,d)*smoothstep(N,N-2.,d);
+    float fog=exp(-d*.17);
+    vec3 film=.5+.5*cos(6.2832*(vec3(0.,.33,.67)+dot(n,vec2(.5))+r*.35+h1));
+    c=mix(c,c*(.45+1.3*film),.42*nn.z);
+    vec2 L=light-uv; vec3 H=normalize(vec3(L,.9)); vec3 NN=normalize(vec3(n,.75));
+    float sp=pow(max(dot(NN,H),0.),26.)*nn.z;
+    c*=.34+1.25*lamp+.4*exp(-2.2*dot(L,L));
+    c+=(glow*.6+.35)*sp*.55;
+    c=mix(deep*(.4+2.*lamp),c,fog);
+    col+=T*a*c; T*=1.-a;
+    ray+=n*a*.035;                                                    // refração para os planos de trás
+  }
+  float R=length(ray-far);
+  col+=T*(deep+glow*(1.1*exp(-7.*R)+.35*exp(-2.*R)));
+  o=vec4(sqrt(clamp(col/4.,0.,1.)),1.);
+}
+</script>
+
+<!-- Passo 3: brilho difuso em baixa resolução -->
+<script type="x-shader" id="fsBlur">
+layout(location=0) out vec4 o; uniform sampler2D src; uniform vec2 dir; uniform float first;
+vec3 s(vec2 p){vec3 c=texture(src,p).rgb;if(first>.5){c=c*c*4.;c*=smoothstep(.55,1.7,max(c.r,max(c.g,c.b)));c=sqrt(clamp(c/4.,0.,1.));}return c*c;}
+void main(){vec3 c=s(v)*.227;c+=(s(v+dir*1.385)+s(v-dir*1.385))*.316;c+=(s(v+dir*3.231)+s(v-dir*3.231))*.0703;o=vec4(sqrt(c),1.);}
+</script>
+
+<!-- Passo 4: tom final e limitador de flashes: nenhum pixel muda mais que "step" por quadro -->
+<script type="x-shader" id="fsTone">
+layout(location=0) out vec4 o; uniform sampler2D src,bloom,prev; uniform float limit;
+void main(){
+  vec3 c=texture(src,v).rgb;c=c*c*4.; vec3 b=texture(bloom,v).rgb;c+=b*b*4.*.45;
+  c=max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.18),0.);
+  c*=1.-.45*dot(v-.5,v-.5)*2.;
+  c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14); c=pow(clamp(c,0.,1.),vec3(1./2.2));
+  vec3 q=texture(prev,v).rgb; o=vec4(q+clamp(c-q,-limit,limit),1.);
+}
+</script>
+<script type="x-shader" id="fsShow">
+layout(location=0) out vec4 o; uniform sampler2D src;
+void main(){vec3 c=texture(src,v).rgb;float g=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));o=vec4(c+(g-.5)/255.,1.);}
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id), cv=$('c');
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const hex=s=>[1,3,5].map(i=>(parseInt(s.slice(i,i+2),16)/255)**2.2);
+
+const PALS=[
+  {name:'Vitral', c:['#d81e4a','#1f4fd8','#f2a03d','#0f9d8a','#8a2fc9'],wire:'#ffd9a0',deep:'#1a0826',glow:'#ffd2a8'},
+  {name:'Abissal',c:['#0b7f9e','#12c2b0','#ff7d6b','#1b3fa8','#9fd8c4'],wire:'#c9fff0',deep:'#03182b',glow:'#9ff0e4'},
+  {name:'Opala',  c:['#ee7f9f','#4fa9e0','#f2c275','#8562dc','#5fd0a4'],wire:'#ffeedd',deep:'#24123f',glow:'#ffcfdf'},
+  {name:'Eclipse',c:['#e8401c','#7a0f2e','#f6c9a0','#2b1240','#c81d6b'],wire:'#ff9a6b',deep:'#12040c',glow:'#ff8a5c'}];
+// escala = pixels de renderização por pixel CSS; max = teto de pixels
+const LEVELS=[
+  {scale:.6,max:.45e6,layers:6,tex:512},
+  {scale:.8,max:.9e6,layers:8,tex:512},
+  {scale:1,max:1.6e6,layers:9,tex:768},
+  {scale:1.5,max:2.6e6,layers:11,tex:1024},
+  {scale:2,max:5e6,layers:13,tex:1024}];
+const QUALS=[['Auto',-1],['Baixa',0],['Média',2],['Alta',4]];
+
+let saved={}; try{saved=JSON.parse(localStorage.getItem('kaleidoscope')||'{}')}catch{}
+const S={mirrors:clamp(+saved.mirrors||6,3,14),pal:PALS[saved.pal]?saved.pal:0,qual:QUALS[saved.qual]?saved.qual:0,
+  calm:matchMedia('(prefers-reduced-motion:reduce)').matches||!!saved.calm,paused:false,started:false};
+const save=()=>{try{localStorage.setItem('kaleidoscope',JSON.stringify({mirrors:S.mirrors,pal:S.pal,qual:S.qual,calm:S.calm}))}catch{}};
+
+/* ---------- WebGL ---------- */
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:false,powerPreference:'high-performance'});
+const fail=m=>{$('failMsg').textContent=m;$('fail').hidden=false};
+const P={}; let half=false,targets=null,level=2;
+
+function program(id){
+  const mk=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(id+': '+gl.getShaderInfoLog(s));return s};
+  const p=gl.createProgram();
+  gl.attachShader(p,mk(gl.VERTEX_SHADER,'#version 300 es\nout vec2 v;void main(){v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(v*2.-1.,0.,1.);}'));
+  gl.attachShader(p,mk(gl.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;precision highp int;in vec2 v;\n'+$(id).textContent));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(id+': '+gl.getProgramInfoLog(p));
+  const u={}; for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i),k=a.name.replace('[0]','');u[k]={loc:gl.getUniformLocation(p,a.name),type:a.type}}
+  return {p,u};
+}
+function draw(prog,target,w,h,vals){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target); gl.viewport(0,0,w,h); gl.useProgram(prog.p);
+  let unit=0;
+  for(const k in vals){const a=prog.u[k],x=vals[k]; if(!a)continue;
+    if(a.type===gl.SAMPLER_2D){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(a.loc,unit++)}
+    else if(a.type===gl.INT)gl.uniform1i(a.loc,x);
+    else if(a.type===gl.FLOAT)gl.uniform1f(a.loc,x);
+    else if(a.type===gl.FLOAT_VEC2)gl.uniform2fv(a.loc,x);
+    else gl.uniform3fv(a.loc,x)}
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function surface(w,h,{count=1,mip=false,float=false}={}){
+  const fb=gl.createFramebuffer(),tex=[]; gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  for(let i=0;i<count;i++){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texStorage2D(gl.TEXTURE_2D,mip?Math.floor(Math.log2(w))+1:1,float&&half?gl.RGBA16F:gl.RGBA8,w,h);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0);tex.push(t)}
+  gl.drawBuffers(tex.map((_,i)=>gl.COLOR_ATTACHMENT0+i));
+  return {fb,tex,w,h,free(){tex.forEach(t=>gl.deleteTexture(t));gl.deleteFramebuffer(fb)}};
+}
+function resize(){
+  const L=LEVELS[level],cw=innerWidth,ch=innerHeight;
+  let k=Math.min(L.scale,Math.max(devicePixelRatio||1,1)); k=Math.min(k,Math.sqrt(L.max/(cw*ch)));
+  const w=Math.max(2,Math.round(cw*k)),h=Math.max(2,Math.round(ch*k));
+  if(targets&&targets.w===w&&targets.h===h&&targets.tex===L.tex)return;
+  if(targets)for(const s of targets.all)s.free();
+  cv.width=w;cv.height=h;
+  const bw=Math.max(2,w>>2),bh=Math.max(2,h>>2);
+  const glass=surface(L.tex,L.tex,{count:2,mip:true}),scene=surface(w,h,{float:true}),b1=surface(bw,bh,{float:true}),b2=surface(bw,bh,{float:true}),a=surface(w,h,{float:true}),b=surface(w,h,{float:true});
+  targets={w,h,tex:L.tex,glass,scene,b1,b2,hist:[a,b],all:[glass,scene,b1,b2,a,b],fresh:true};
+}
+function setup(){
+  half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
+  targets=null; gl.bindVertexArray(gl.createVertexArray());
+  for(const k of ['Glass','Mirror','Blur','Tone','Show'])P[k]=program('fs'+k);
+  resize();
+}
+
+/* ---------- Movimento ---------- */
+const M={t:20,fly:3.35,vel:0,spin:.2,spinV:0,seed:[3.1,8.4],seedTo:[3.1,8.4],ptr:[.25,.2],bend:[.1,.06],light:[.3,.35]};
+let colors=null;
+const palNow=()=>{const p=PALS[S.pal];return {pal:p.c.flatMap(hex),wire:hex(p.wire),deep:hex(p.deep).map(x=>x*.8),glow:hex(p.glow)}};
+function advance(dt){
+  const calm=S.calm,go=S.paused||!S.started?0:1,ease=k=>1-Math.exp(-dt*k);
+  M.t+=dt*go*(calm?.35:1);
+  const maxV=calm?.5:2.4; M.vel=clamp(M.vel,-maxV,maxV);
+  M.fly=(M.fly+dt*((calm?.07:.34)*go+M.vel)+1024)%1024; M.vel*=Math.exp(-dt*1.7);
+  M.spinV=clamp(M.spinV,calm?-.25:-2,calm?.25:2); M.spin+=dt*((calm?0:.035)*go+M.spinV); M.spinV*=Math.exp(-dt*2.2);
+  for(let i=0;i<2;i++){
+    M.seed[i]+=(M.seedTo[i]-M.seed[i])*ease(calm?.8:2);
+    const sway=calm?0:.16*Math.sin(M.t*(i?.17:.23)+i*2);
+    M.bend[i]+=((calm?0:M.ptr[i]*.42+sway)-M.bend[i])*ease(1.6);
+    M.light[i]+=(M.ptr[i]-M.light[i])*ease(calm?1:4);
+  }
+  const want=palNow(); if(!colors)colors=want; else for(const k in want)want[k].forEach((x,i)=>colors[k][i]+=(x-colors[k][i])*ease(2.2));
+}
+function render(dt){
+  const g=targets,L=LEVELS[level],res=[g.w,g.h];
+  draw(P.Glass,g.glass.fb,L.tex,L.tex,{t:M.t,seed:M.seed,pal:colors.pal,wire:colors.wire});
+  gl.activeTexture(gl.TEXTURE0); for(const t of g.glass.tex){gl.bindTexture(gl.TEXTURE_2D,t);gl.generateMipmap(gl.TEXTURE_2D)}
+  draw(P.Mirror,g.scene.fb,g.w,g.h,{glass:g.glass.tex[0],nrm:g.glass.tex[1],res,bend:M.bend,light:M.light,fly:M.fly,spin:M.spin,mirrors:S.mirrors,tex:L.tex,t:M.t,layers:L.layers,deep:colors.deep,glow:colors.glow});
+  const {w:bw,h:bh}=g.b1;
+  draw(P.Blur,g.b1.fb,bw,bh,{src:g.scene.tex[0],dir:[1.6/bw,0],first:1});
+  draw(P.Blur,g.b2.fb,bw,bh,{src:g.b1.tex[0],dir:[0,1.6/bh],first:0});
+  draw(P.Blur,g.b1.fb,bw,bh,{src:g.b2.tex[0],dir:[3.4/bw,0],first:0});
+  draw(P.Blur,g.b2.fb,bw,bh,{src:g.b1.tex[0],dir:[0,3.4/bh],first:0});
+  const limit=g.fresh?1:Math.max(1.01/255,dt*(S.calm?.6:1.3)); g.fresh=false;
+  draw(P.Tone,g.hist[1].fb,g.w,g.h,{src:g.scene.tex[0],bloom:g.b2.tex[0],prev:g.hist[0].tex[0],limit});
+  g.hist.reverse();
+  draw(P.Show,null,g.w,g.h,{src:g.hist[0].tex[0]});
+}
+
+/* ---------- Medidor e qualidade automática ---------- */
+let times=[],lastUi=0,settle=0,upOk=LEVELS.length-1,before=0,locked=false,qualityAt=0;
+const stats=()=>{const n=times.length; if(n<20)return null; const sum=times.reduce((a,b)=>a+b,0),s=[...times].sort((a,b)=>b-a),k=Math.max(1,Math.round(n*.01));
+  return {avg:1000*n/sum,low:1000*k/s.slice(0,k).reduce((a,b)=>a+b,0)}};
+function setLevel(n){level=n;resize();settle=performance.now();times=[]}
+function chooseQuality(i){S.qual=i;locked=false;before=0;upOk=LEVELS.length-1;const q=QUALS[i][1];setLevel(q<0?2:q)}
+function autoQuality(now){
+  if(QUALS[S.qual][1]>=0||locked||now-settle<2500)return; const s=stats(); if(!s)return;
+  if(before&&s.avg<before*1.08&&s.avg>28){locked=true;setLevel(level+1);return}  // a tela limita o fps, não a GPU
+  before=0;
+  if(s.avg<50&&level>0){before=s.avg;upOk=level-1;setLevel(level-1)}
+  else if(s.avg>57&&level<upOk&&now-settle>5000)setLevel(level+1);
+}
+const num=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:0});
+function showStats(now){
+  if(now-lastUi<500)return; lastUi=now; const r=times.slice(-30); if(r.length<5)return;
+  $('fps').textContent=num(1000*r.length/r.reduce((a,b)=>a+b,0));
+  $('info').textContent=`${targets.w} × ${targets.h}`;
+  const s=stats(); if(s)$('avg').textContent=`Média ${num(s.avg)}, piores quadros ${num(s.low)}`;
+}
+
+/* ---------- Laço ---------- */
+let last=0,raf=0;
+function frame(now){
+  raf=requestAnimationFrame(frame); const ms=now-last; last=now;
+  const dt=Math.min(ms/1000,.05);
+  if(ms<1000&&ms>0){times.push(ms);if(times.length>1200)times.shift()}
+  let tot=0,i=times.length; while(i>0&&tot<10000)tot+=times[--i]; if(i>0)times.splice(0,i);
+  autoQuality(now); advance(dt); render(dt); showStats(now);
+}
+const still=()=>{if(!S.started&&P.Show&&!gl.isContextLost()){targets.fresh=true;advance(0);render(0)}};
+document.addEventListener('visibilitychange',()=>{times=[];settle=last=performance.now()});
+
+/* ---------- Interface ---------- */
+let idle=0;
+const wake=()=>{document.body.classList.remove('idle');clearTimeout(idle);
+  if(S.started)idle=setTimeout(()=>{if($('panel').hidden&&!S.paused)document.body.classList.add('idle')},3500)};
+$('pals').innerHTML=PALS.map((p,i)=>`<button data-i="${i}">${p.name}</button>`).join('');
+$('quals').innerHTML=QUALS.map((q,i)=>`<button data-i="${i}">${q[0]}</button>`).join('');
+$('help').textContent=matchMedia('(pointer:coarse)').matches
+  ?'Arraste para cima ou para baixo para viajar e para os lados para girar. Use dois dedos em pinça para acelerar.'
+  :'Mova o mouse para curvar o corredor, role para viajar, arraste para girar. Teclado: setas, espaço para pausar, E para embaralhar, A para ajustes.';
+function sync(){
+  $('mirrors').value=S.mirrors;$('mirrorsOut').textContent=S.mirrors*2+' reflexos';
+  for(const b of $('pals').children)b.setAttribute('aria-pressed',b.dataset.i==S.pal);
+  for(const b of $('quals').children)b.setAttribute('aria-pressed',b.dataset.i==S.qual);
+  $('calm').setAttribute('aria-pressed',S.calm);$('calm').textContent=S.calm?'Ativado':'Ativar';
+  $('pause').setAttribute('aria-pressed',S.paused);$('pause').textContent=S.paused?'Continuar':'Pausar';
+  save();
+}
+const shake=()=>{const a=Math.random()*6.283,d=S.calm?1.6:4;M.seedTo=[M.seedTo[0]+Math.cos(a)*d,M.seedTo[1]+Math.sin(a)*d];
+  if(Math.hypot(...M.seedTo)>200)M.seedTo=[3.1,8.4]};
+const togglePanel=on=>{$('panel').hidden=!on;$('cfg').setAttribute('aria-expanded',on);wake()};
+const togglePause=()=>{S.paused=!S.paused;sync();wake()};
+$('mirrors').oninput=e=>{S.mirrors=+e.target.value;sync()};
+$('pals').onclick=e=>{const b=e.target.closest('button');if(b){S.pal=+b.dataset.i;sync()}};
+$('quals').onclick=e=>{const b=e.target.closest('button');if(b){chooseQuality(+b.dataset.i);sync()}};
+$('calm').onclick=()=>{S.calm=!S.calm;sync()};
+$('shake').onclick=shake; $('pause').onclick=togglePause; $('cfg').onclick=()=>togglePanel($('panel').hidden);
+if(!document.fullscreenEnabled)$('full').hidden=true;
+$('full').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{$('full').hidden=true})};
+document.addEventListener('fullscreenchange',()=>{$('full').textContent=document.fullscreenElement?'Sair da tela cheia':'Tela cheia'});
+$('copy').onclick=async()=>{
+  const s=stats(),x=gl.getExtension('WEBGL_debug_renderer_info'),gpu=gl.getParameter(x?x.UNMASKED_RENDERER_WEBGL:gl.RENDERER);
+  const txt=`Kaleidoscope: média ${s?num(s.avg):'–'} fps, piores quadros ${s?num(s.low):'–'} fps, ${targets.w}×${targets.h}, qualidade ${QUALS[S.qual][0]} (nível ${level+1} de ${LEVELS.length}), tela ${innerWidth}×${innerHeight} @${devicePixelRatio}, GPU ${gpu}`;
+  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copiado'}catch{$('avg').textContent=txt;lastUi=performance.now()+15000}
+  setTimeout(()=>$('copy').textContent='Copiar',2000)};
+
+function start(calm){
+  if(calm)S.calm=true; S.started=true; $('intro').hidden=true;$('top').hidden=$('bar').hidden=$('meter').hidden=false;
+  sync();wake();cv.focus({preventScroll:true});last=settle=performance.now();times=[];cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);
+}
+$('go').onclick=()=>start(false); $('goCalm').onclick=()=>start(true);
+if(S.calm){$('go').textContent='Entrar com movimento reduzido';$('goCalm').hidden=true}
+
+/* ---------- Mouse, toque, teclado ---------- */
+const pts=new Map(); let pinch=0;
+const place=e=>{const m=innerWidth<innerHeight?innerWidth:innerHeight;M.ptr=[clamp((e.clientX*2-innerWidth)/m,-1.4,1.4),clamp(-(e.clientY*2-innerHeight)/m,-1.4,1.4)]};
+const spread=()=>{const [a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+cv.addEventListener('pointerdown',e=>{if(!S.started)return;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2)pinch=spread();place(e);wake()});
+cv.addEventListener('pointermove',e=>{
+  if(!S.started)return; place(e);wake(); const p=pts.get(e.pointerId); if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(pts.size===1){M.spinV+=dx*.009;if(e.pointerType!=='mouse')M.vel-=dy*.014}
+  else if(pts.size===2){const s=spread();M.vel+=(s-pinch)*.016;pinch=s}
+});
+for(const k of ['pointerup','pointercancel'])cv.addEventListener(k,e=>pts.delete(e.pointerId));
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!S.started)return;const k=e.deltaMode===1?30:e.deltaMode===2?400:1;M.vel+=clamp(e.deltaY*k,-240,240)*.0045;wake()},{passive:false});
+addEventListener('keydown',e=>{
+  if(!S.started||e.ctrlKey||e.metaKey||e.altKey)return; wake();
+  if(e.key==='Escape'&&!$('panel').hidden){togglePanel(false);$('cfg').focus();return}
+  const k=e.key.toLowerCase(); if(k==='e')return shake(); if(k==='a')return togglePanel($('panel').hidden);
+  if(e.target.closest('button,input'))return;
+  const act={arrowup:()=>M.vel+=.5,arrowdown:()=>M.vel-=.5,arrowleft:()=>M.spinV-=.35,arrowright:()=>M.spinV+=.35,' ':()=>!e.repeat&&togglePause()}[k];
+  if(act){e.preventDefault();act()}
+});
+document.addEventListener('focusin',wake);
+
+if(!gl)fail('Este navegador não oferece WebGL 2, necessário para o Kaleidoscope. Atualize o navegador ou ative a aceleração de hardware.');
+else{
+  try{setup();const q=QUALS[S.qual][1];level=q<0?2:q;resize();still()}catch(e){console.error(e);fail('Não foi possível iniciar os gráficos neste aparelho. '+e.message)}
+  addEventListener('resize',()=>{if(P.Show&&!gl.isContextLost()){resize();still()}});
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(raf)});
+  cv.addEventListener('webglcontextrestored',()=>{setup();still();if(S.started){last=performance.now();raf=requestAnimationFrame(frame)}});
+}
+sync();
+// Acesso para testes: passo manual de tempo, sem depender do laço
+window.kaleidoscope={S,M,gl,LEVELS,setLevel,stop:()=>cancelAnimationFrame(raf),step(dt){advance(dt);render(dt)},targets:()=>targets};
+}
+</script>
+</body>
+</html>
