@@ -7,10 +7,14 @@ import { PALETTES } from './palettes';
 import { FullscreenPass } from './passes/FullscreenPass';
 import { glassTarget, imageTarget } from './passes/targets';
 import blurShader from './shaders/blur.frag.glsl?raw';
+import cosmosShader from './shaders/cosmos.frag.glsl?raw';
 import glassShader from './shaders/glass.frag.glsl?raw';
 import mirrorShader from './shaders/mirror.frag.glsl?raw';
 import showShader from './shaders/show.frag.glsl?raw';
 import toneShader from './shaders/tone.frag.glsl?raw';
+
+/** Lado da textura da nebulosa. Ela é suave, então não precisa acompanhar a tela. */
+const COSMOS_SIZE = 320;
 
 const texture = () => ({ value: null as Texture | null });
 const vec2 = () => ({ value: new Vector2() });
@@ -25,7 +29,9 @@ function createPasses() {
   const t = { value: 0 };
   return {
     glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire }),
+    cosmos: new FullscreenPass(cosmosShader, { t, pal, deep, glow }),
     mirror: new FullscreenPass(mirrorShader, {
+      cosmos: texture(),
       t, deep, glow, glass: texture(), nrm: texture(), res: vec2(), bend: vec2(), light: vec2(),
       fly: { value: 0 }, spin: { value: 0 }, mirrors: { value: 6 }, tex: { value: 0 }, layers: { value: 0 },
     }),
@@ -58,6 +64,7 @@ export class Kaleidoscope implements Experience {
   private halfFloat = false;
   private passes!: ReturnType<typeof createPasses>;
   private glass!: WebGLRenderTarget;
+  private cosmos!: WebGLRenderTarget;
   private targets: ReturnType<typeof createTargets> | null = null;
   private limit = 1;
   /** Verdadeiro quando não há quadro anterior para o limitador comparar. */
@@ -70,6 +77,7 @@ export class Kaleidoscope implements Experience {
     this.halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     this.passes = createPasses();
     this.glass = glassTarget(quality.textureSize);
+    this.cosmos = imageTarget(COSMOS_SIZE, COSMOS_SIZE, this.halfFloat);
     renderer.domElement.addEventListener('webglcontextrestored', this.onRestored);
   }
 
@@ -106,10 +114,12 @@ export class Kaleidoscope implements Experience {
     passes.glass.uniforms.t.value = motion.time;
     passes.glass.uniforms.seed.value.set(...motion.seed);
     passes.glass.render(renderer, glass);
+    passes.cosmos.render(renderer, this.cosmos);
 
     const mirror = passes.mirror.uniforms;
     mirror.glass.value = glass.textures[0] ?? null;
     mirror.nrm.value = glass.textures[1] ?? null;
+    mirror.cosmos.value = this.cosmos.texture;
     mirror.res.value.set(scene.width, scene.height);
     mirror.bend.value.set(...motion.bend);
     mirror.light.value.set(...motion.light);
@@ -144,6 +154,7 @@ export class Kaleidoscope implements Experience {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onRestored);
     for (const pass of Object.values(this.passes)) pass.dispose();
     this.glass.dispose();
+    this.cosmos.dispose();
     if (this.targets) for (const target of Object.values(this.targets)) target.dispose();
     this.targets = null;
   }
