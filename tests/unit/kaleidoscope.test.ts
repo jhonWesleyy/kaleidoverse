@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { flashLimit } from '../../src/experiences/kaleidoscope/flashLimit';
+import { CORRIDOR_LENGTH, Motion } from '../../src/experiences/kaleidoscope/motion';
+import { PALETTE_NAMES } from '../../src/experiences/kaleidoscope/options';
+import { PALETTES } from '../../src/experiences/kaleidoscope/palettes';
+import type { Frame } from '../../src/stage/experience';
+import { readSaved } from '../../src/store/settings';
+
+const frame = (change: { dt?: number; travel?: number; calm?: boolean; paused?: boolean } = {}): Frame => ({
+  dt: change.dt ?? 1 / 60,
+  still: false,
+  input: { pointer: [0, 0], travel: change.travel ?? 0, spin: 0, shake: false },
+  settings: { mirrors: 6, palette: 0, calm: change.calm ?? false, paused: change.paused ?? false },
+});
+
+const travelled = (first: Frame, seconds = 1) => {
+  const motion = new Motion();
+  const from = motion.position;
+  motion.advance(first);
+  for (let i = 1; i < seconds * 60; i++) motion.advance({ ...first, input: { ...first.input, travel: 0 } });
+  return motion.position - from;
+};
+
+describe('movimento', () => {
+  it('anda sozinho, e bem mais devagar no movimento reduzido', () => {
+    expect(travelled(frame())).toBeCloseTo(0.34, 2);
+    expect(travelled(frame({ calm: true }))).toBeCloseTo(0.07, 2);
+  });
+
+  it('limita a velocidade por mais forte que seja o scroll', () => {
+    expect(travelled(frame({ travel: 1000 }))).toBeLessThan(2.4);
+    expect(travelled(frame({ travel: 1000, calm: true }))).toBeLessThan(0.5);
+  });
+
+  it('para ao pausar', () => {
+    expect(travelled(frame({ paused: true }))).toBeCloseTo(0, 10);
+  });
+
+  it('dá a volta no corredor nos dois sentidos', () => {
+    const motion = new Motion();
+    motion.position = 0.001;
+    motion.advance(frame({ travel: -2 }));
+    expect(motion.position).toBeGreaterThan(CORRIDOR_LENGTH - 1);
+    motion.advance(frame({ travel: 5, dt: 0.5 }));
+    expect(motion.position).toBeLessThan(2);
+  });
+});
+
+describe('limitador de flashes', () => {
+  it('cresce com o tempo do quadro e é mais rígido no movimento reduzido', () => {
+    expect(flashLimit(0.05, false)).toBeCloseTo(0.065);
+    expect(flashLimit(0.05, true)).toBeCloseTo(0.03);
+  });
+  it('nunca trava a imagem', () => {
+    expect(flashLimit(0, true)).toBeGreaterThan(1 / 255);
+  });
+});
+
+describe('configurações', () => {
+  it('cada nome de atmosfera tem uma paleta', () => {
+    expect(PALETTES).toHaveLength(PALETTE_NAMES.length);
+  });
+  it('descarta valores salvos inválidos', () => {
+    expect(readSaved({ mirrors: 99, palette: -1, quality: 'ultra', calm: 'sim' }, false)).toEqual({
+      mirrors: 6, palette: 0, quality: 'auto', calm: false,
+    });
+    expect(readSaved({ mirrors: 9, palette: 3, quality: 'baixa', calm: false }, true)).toEqual({
+      mirrors: 9, palette: 3, quality: 'baixa', calm: true,
+    });
+  });
+});

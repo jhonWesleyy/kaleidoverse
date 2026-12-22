@@ -1,0 +1,62 @@
+@import 'tailwindcss';
+@import '@fontsource/federo/latin-400.css';
+@import '@fontsource-variable/figtree';
+
+@theme {
+  --font-display: Federo, Georgia, serif;
+  --font-sans: 'Figtree Variable', system-ui, sans-serif;
+  --color-night: #12061a;
+  --color-ink: #f6eee6;
+  --color-soft: #cdbfc6;
+  --color-panel: rgb(22 9 25 / 0.86);
+  --color-line: rgb(246 238 230 / 0.24);
+  --color-accent: #ff8f78;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--color-night);
+    color: var(--color-ink);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  canvas:active {
+    cursor: grabbing;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  canvas:focus-visible {
+    outline-offset: -4px;
+  }
+}
+
+/* Margens que respeitam o recorte da tela em celulares. */
+@utility safe-x {
+  padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));
+}
+@utility safe-top {
+  top: max(0.875rem, env(safe-area-inset-top, 0px));
+}
+@utility safe-bottom {
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}

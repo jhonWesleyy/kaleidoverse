@@ -2,11 +2,32 @@
 
 Experiência audiovisual generativa e imersiva que roda inteira no navegador.
 
-O projeto está no início. Por enquanto, este repositório traz o protótipo do **Kaleidoscope**, a primeira experiência: um corredor infinito de vitrais espelhados, desenhado ao vivo por shaders.
+O projeto está no início. A primeira experiência é o **Kaleidoscope**: um corredor infinito de vitrais espelhados, desenhado ao vivo por shaders.
 
-## Ver o protótipo
+## Rodar no computador
 
-Abra `prototype/index.html` em um navegador com WebGL 2. Não há nada para instalar.
+Precisa do Node 22.13 ou mais novo.
+
+```sh
+npm ci
+npm run dev
+```
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run check` | Lint, tipos, testes de lógica e build |
+| `npm run test:e2e` | Testes no navegador. Na primeira vez, rode antes `npx playwright install chromium` |
+| `npm run build` | Gera o site em `dist/` |
+
+## Como o código se organiza
+
+- `src/app` e `src/ui`: telas e controles, em React.
+- `src/store`: escolhas da pessoa, lembradas no navegador.
+- `src/stage`: o palco. Cuida do laço de quadros, da entrada e da qualidade automática, sem passar pelo React.
+- `src/experiences/kaleidoscope`: a experiência, que segue o contrato de `src/stage/experience.ts`.
+- `prototype`: o protótipo original, guardado como referência visual.
+
+## Controles
 
 | Ação | Computador | Celular |
 | --- | --- | --- |
@@ -15,6 +36,7 @@ Abra `prototype/index.html` em um navegador com WebGL 2. Não há nada para inst
 | Pausar | Espaço | Botão Pausar |
 | Embaralhar as peças | E | Botão Embaralhar |
 | Ajustes | A | Botão Ajustes |
+| Sair | Esc | Botão Sair |
 
 ## Aviso de fotossensibilidade
 

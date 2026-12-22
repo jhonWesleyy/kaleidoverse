@@ -1,0 +1,177 @@
+import { type Texture, Vector2, Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import type { Experience, Frame, StageContext } from '../../stage/experience';
+import type { QualityLevel } from '../../stage/quality';
+import { flashLimit } from './flashLimit';
+import { Motion } from './motion';
+import { PALETTES } from './palettes';
+import { FullscreenPass } from './passes/FullscreenPass';
+import { glassTarget, imageTarget } from './passes/targets';
+import blurShader from './shaders/blur.frag.glsl?raw';
+import glassShader from './shaders/glass.frag.glsl?raw';
+import mirrorShader from './shaders/mirror.frag.glsl?raw';
+import showShader from './shaders/show.frag.glsl?raw';
+import toneShader from './shaders/tone.frag.glsl?raw';
+
+const texture = () => ({ value: null as Texture | null });
+const vec2 = () => ({ value: new Vector2() });
+const color = () => ({ value: new Vector3() });
+
+function createPasses() {
+  // Cores compartilhadas: os passos leem os mesmos objetos.
+  const wire = color();
+  const deep = color();
+  const glow = color();
+  const pal = { value: Array.from({ length: 5 }, () => new Vector3()) };
+  const t = { value: 0 };
+  return {
+    glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire }),
+    mirror: new FullscreenPass(mirrorShader, {
+      t, deep, glow, glass: texture(), nrm: texture(), res: vec2(), bend: vec2(), light: vec2(),
+      fly: { value: 0 }, spin: { value: 0 }, mirrors: { value: 6 }, tex: { value: 0 }, layers: { value: 0 },
+    }),
+    blur: new FullscreenPass(blurShader, { src: texture(), dir: vec2(), first: { value: 0 } }),
+    tone: new FullscreenPass(toneShader, { src: texture(), bloom: texture(), prev: texture(), limit: { value: 1 } }),
+    show: new FullscreenPass(showShader, { src: texture() }),
+  };
+}
+
+function createTargets(width: number, height: number, halfFloat: boolean) {
+  const image = (w: number, h: number) => imageTarget(w, h, halfFloat);
+  const bloomWidth = Math.max(2, width >> 2);
+  const bloomHeight = Math.max(2, height >> 2);
+  return {
+    scene: image(width, height),
+    bloomA: image(bloomWidth, bloomHeight),
+    bloomB: image(bloomWidth, bloomHeight),
+    current: image(width, height),
+    previous: image(width, height),
+  };
+}
+
+const paletteAt = (index: number) => PALETTES[index] ?? PALETTES[0];
+
+/** Corredor infinito de vitrais espelhados. */
+export class Kaleidoscope implements Experience {
+  readonly motion = new Motion();
+  private renderer!: WebGLRenderer;
+  private quality!: QualityLevel;
+  private halfFloat = false;
+  private passes!: ReturnType<typeof createPasses>;
+  private glass!: WebGLRenderTarget;
+  private targets: ReturnType<typeof createTargets> | null = null;
+  private limit = 1;
+  /** Verdadeiro quando não há quadro anterior para o limitador comparar. */
+  private fresh = true;
+  private painted = false;
+
+  async init({ renderer, quality }: StageContext) {
+    this.renderer = renderer;
+    this.quality = quality;
+    this.halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+    this.passes = createPasses();
+    this.glass = glassTarget(quality.textureSize);
+    renderer.domElement.addEventListener('webglcontextrestored', this.onRestored);
+  }
+
+  resize(width: number, height: number) {
+    const before = this.targets;
+    this.targets = createTargets(width, height, this.halfFloat);
+    if (before && !this.fresh) {
+      // Leva a imagem atual para o novo tamanho: trocar a qualidade não pode piscar.
+      this.passes.show.uniforms.src.value = before.previous.texture;
+      this.passes.show.render(this.renderer, this.targets.previous);
+    }
+    if (before) for (const target of Object.values(before)) target.dispose();
+  }
+
+  setQuality(quality: QualityLevel) {
+    if (quality.textureSize !== this.quality.textureSize) {
+      this.glass.dispose();
+      this.glass = glassTarget(quality.textureSize);
+    }
+    this.quality = quality;
+  }
+
+  update(frame: Frame) {
+    this.motion.advance(frame);
+    this.paint(frame);
+    this.limit = this.fresh || frame.still ? 1 : flashLimit(frame.dt, frame.settings.calm);
+  }
+
+  render() {
+    if (!this.targets) return;
+    const { passes, renderer, targets, glass, motion, quality } = this;
+    const { scene, bloomA, bloomB, current, previous } = targets;
+
+    passes.glass.uniforms.t.value = motion.time;
+    passes.glass.uniforms.seed.value.set(...motion.seed);
+    passes.glass.render(renderer, glass);
+
+    const mirror = passes.mirror.uniforms;
+    mirror.glass.value = glass.textures[0] ?? null;
+    mirror.nrm.value = glass.textures[1] ?? null;
+    mirror.res.value.set(scene.width, scene.height);
+    mirror.bend.value.set(...motion.bend);
+    mirror.light.value.set(...motion.light);
+    mirror.fly.value = motion.position;
+    mirror.spin.value = motion.spin;
+    mirror.tex.value = quality.textureSize;
+    mirror.layers.value = quality.layers;
+    passes.mirror.render(renderer, scene);
+
+    const { width, height } = bloomA;
+    this.blur(scene, bloomA, 1.6 / width, 0, true);
+    this.blur(bloomA, bloomB, 0, 1.6 / height);
+    this.blur(bloomB, bloomA, 3.4 / width, 0);
+    this.blur(bloomA, bloomB, 0, 3.4 / height);
+
+    const tone = passes.tone.uniforms;
+    tone.src.value = scene.texture;
+    tone.bloom.value = bloomB.texture;
+    tone.prev.value = previous.texture;
+    tone.limit.value = this.limit;
+    passes.tone.render(renderer, current);
+
+    passes.show.uniforms.src.value = current.texture;
+    passes.show.render(renderer, null);
+
+    targets.current = previous;
+    targets.previous = current;
+    this.fresh = false;
+  }
+
+  dispose() {
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onRestored);
+    for (const pass of Object.values(this.passes)) pass.dispose();
+    this.glass.dispose();
+    if (this.targets) for (const target of Object.values(this.targets)) target.dispose();
+    this.targets = null;
+  }
+
+  private blur(from: WebGLRenderTarget, to: WebGLRenderTarget, x: number, y: number, first = false) {
+    const { uniforms } = this.passes.blur;
+    uniforms.src.value = from.texture;
+    uniforms.dir.value.set(x, y);
+    uniforms.first.value = first ? 1 : 0;
+    this.passes.blur.render(this.renderer, to);
+  }
+
+  /** Leva as cores aos poucos até a paleta escolhida. */
+  private paint({ dt, settings }: Frame) {
+    const palette = paletteAt(settings.palette);
+    const amount = this.painted ? 1 - Math.exp(-dt * 2.2) : 1;
+    this.painted = true;
+    const target = new Vector3();
+    const { pal, wire } = this.passes.glass.uniforms;
+    const { deep, glow, mirrors } = this.passes.mirror.uniforms;
+    pal.value.forEach((color, i) => color.lerp(target.set(...(palette.glass[i] ?? palette.wire)), amount));
+    wire.value.lerp(target.set(...palette.wire), amount);
+    deep.value.lerp(target.set(...palette.deep), amount);
+    glow.value.lerp(target.set(...palette.glow), amount);
+    mirrors.value = settings.mirrors;
+  }
+
+  private readonly onRestored = () => {
+    this.fresh = true;
+  };
+}
