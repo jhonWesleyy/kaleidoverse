@@ -32,6 +32,12 @@ export class StageInput {
     this.shake = true;
   }
 
+  /** Soma um impulso de viagem e de giro. */
+  push(travel: number, spin: number) {
+    this.travel += travel;
+    this.spin += spin;
+  }
+
   /** Entrega os impulsos acumulados e zera a contagem. */
   read(): InputState {
     const state = { pointer: this.pointer, travel: this.travel, spin: this.spin, shake: this.shake };
@@ -100,7 +106,6 @@ export class StageInput {
     const push = ARROWS[e.key];
     if (!push) return;
     e.preventDefault();
-    this.travel += push.travel;
-    this.spin += push.spin;
+    this.push(push.travel, push.spin);
   };
 }
