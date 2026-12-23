@@ -1,6 +1,0 @@
-{
-  // Site só de arquivos estáticos: não há código de servidor.
-  "name": "kaleidoverse",
-  "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
-}
