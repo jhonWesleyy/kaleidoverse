@@ -2,7 +2,7 @@
 
 Experiência audiovisual generativa e imersiva que roda inteira no navegador.
 
-O projeto está no início. A primeira experiência é o **Kaleidoscope**: um corredor infinito de vitrais espelhados, desenhado ao vivo por shaders.
+A página inicial mostra a abertura de um caleidoscópio. Ao entrar, a abertura cresce e leva ao **Kaleidoscope**, a primeira experiência: um corredor infinito de vitrais espelhados, desenhado ao vivo por shaders.
 
 ## Rodar no computador
 
@@ -35,12 +35,14 @@ O site é só de arquivos estáticos e fica na Vercel. Com o repositório import
 
 | Ação | Computador | Celular |
 | --- | --- | --- |
+| Entrar | Botão Entrar ou clique na abertura | Botão Entrar ou toque na abertura |
+| Apressar a entrada | Qualquer tecla ou clique | Toque |
 | Viajar | Scroll ou setas para cima e para baixo | Arrastar na vertical ou pinça |
 | Girar | Arrastar ou setas para os lados | Arrastar na horizontal |
 | Pausar | Espaço | Botão Pausar |
 | Embaralhar as peças | E | Botão Embaralhar |
 | Ajustes | A | Botão Ajustes |
-| Sair | Esc | Botão Sair |
+| Sair | Esc ou Voltar do navegador | Botão Sair ou Voltar do navegador |
 
 ## Aviso de fotossensibilidade
 

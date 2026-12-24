@@ -29,9 +29,41 @@ test('entra, ajusta e sai pelo teclado', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: 'Ajustes' })).toBeHidden();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { name: 'Kaleidoscope' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kaleidoverse' })).toBeVisible();
   const saved = await page.evaluate(() => localStorage.getItem('kaleidoverse'));
   expect(JSON.parse(saved ?? '{}').state.palette).toBe(3);
+});
+
+test('o aviso e a entrada cabem na tela do celular sem rolar @so-celular', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 607 });
+  await page.goto('/');
+  await expect(page.getByText('Aviso de fotossensibilidade')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Entrar com movimento reduzido' })).toBeInViewport({ ratio: 1 });
+});
+
+test('Voltar e Avançar do navegador saem e entram', async ({ page }) => {
+  await enter(page);
+  await expect(page).toHaveURL('/kaleidoscope');
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Kaleidoverse' })).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await expect(page.getByRole('navigation', { name: 'Controles' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sair', exact: true }).click();
+  await expect(page).toHaveURL('/');
+});
+
+test('o endereço da experiência passa pelo aviso', async ({ page }) => {
+  await page.goto('/kaleidoscope');
+  await expect(page.getByText('Aviso de fotossensibilidade')).toBeVisible();
+  await expect(page).toHaveURL('/');
+});
+
+test('clicar na abertura também entra', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__palco?.renderer.info.memory.textures);
+  await page.mouse.click(465, 200);
+  await expect(page.getByRole('navigation', { name: 'Controles' })).toBeVisible();
 });
 
 test('controles cabem na tela do celular @so-celular', async ({ page }) => {

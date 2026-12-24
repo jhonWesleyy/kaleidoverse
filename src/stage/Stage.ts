@@ -2,6 +2,7 @@ import { WebGLRenderer } from 'three';
 import { AutoQuality } from './autoQuality';
 import type { Experience, Settings } from './experience';
 import { FrameStats } from './frameStats';
+import { GateMotion } from './gate';
 import { StageInput } from './input';
 import { type QualityChoice, START_LEVEL, levelAt, renderSize } from './quality';
 
@@ -23,12 +24,16 @@ interface StageOptions {
   readonly label: string;
   /** Lido a cada quadro, sem passar pelo React. */
   readonly settings: () => StageSettings;
+  /** Onde a abertura está na página, antes de entrar. */
+  readonly hole: () => DOMRect | null;
   /** Chamado no máximo duas vezes por segundo. */
   readonly onReport: (report: StageReport) => void;
 }
 
 const MAX_STEP = 0.05;
 const REPORT_MS = 500;
+/** Por quanto tempo a prévia continua se acomodando depois que o ponteiro para. */
+const PREVIEW_MS = 1500;
 
 /** Dono do canvas, do laço de quadros e da experiência em cena. */
 export class Stage {
@@ -38,6 +43,8 @@ export class Stage {
   private readonly canvas: HTMLCanvasElement;
   private readonly abort = new AbortController();
   private readonly observer: ResizeObserver;
+  private readonly gate = new GateMotion();
+  private hole: DOMRect | null = null;
   private readonly stats = new FrameStats();
   private auto = new AutoQuality(performance.now());
   private quality: QualityChoice;
@@ -102,6 +109,16 @@ export class Stage {
     this.canvas.focus({ preventScroll: true });
   }
 
+  /** Redesenha a prévia quando a abertura muda de lugar na página. */
+  refresh() {
+    if (!this.options.settings().started) this.redraw();
+  }
+
+  /** Apressa a travessia. Sem efeito depois que ela termina. */
+  skipGate() {
+    this.gate.skip();
+  }
+
   /** Interrompe o laço. Usado pelos testes, que avançam o tempo com step. */
   halt() {
     cancelAnimationFrame(this.request);
@@ -109,7 +126,11 @@ export class Stage {
 
   step(dt: number) {
     const settings = this.options.settings();
-    this.experience.update({ dt, still: !settings.started, input: this.input.read(), settings });
+    if (settings.started) this.gate.advance(dt, settings.calm);
+    else this.hole = this.options.hole() ?? this.hole;
+    const box = this.host.getBoundingClientRect();
+    const gate = this.gate.place(this.hole, box, this.size.width, this.size.height);
+    this.experience.update({ dt, still: !settings.started, gate, input: this.input.read(), settings });
     this.experience.render();
   }
 
@@ -130,13 +151,16 @@ export class Stage {
     this.request = requestAnimationFrame(this.frame);
     const ms = now - this.last;
     this.last = now;
-    const { quality, started } = this.options.settings();
+    const { quality, started, calm } = this.options.settings();
     if (started !== this.wasStarted) {
       this.wasStarted = started;
       this.restartClock();
     }
-    // Antes de entrar há só uma imagem parada, já desenhada por resize.
-    if (!started) return;
+    if (!started) {
+      // Antes de entrar a imagem fica parada, já desenhada por resize. Só o ponteiro da pessoa a move.
+      if (!calm && now - this.input.movedAt < PREVIEW_MS) this.step(Math.min(ms / 1000, MAX_STEP));
+      return;
+    }
     if (quality !== this.quality) this.chooseQuality(quality);
 
     this.stats.add(ms);

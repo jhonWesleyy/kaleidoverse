@@ -22,11 +22,21 @@ export interface Settings {
   readonly paused: boolean;
 }
 
+/** Abertura por onde se vê a experiência antes de entrar, em pixels de renderização. */
+export interface Gate {
+  /** 0 antes de entrar, 1 quando a experiência ocupa a tela inteira. */
+  readonly progress: number;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
 export interface Frame {
   /** Segundos desde o último quadro. */
   readonly dt: number;
-  /** Imagem parada, antes de a pessoa entrar. */
+  /** Antes de a pessoa entrar: a cena não anda, só responde ao ponteiro. */
   readonly still: boolean;
+  readonly gate: Gate;
   readonly input: InputState;
   readonly settings: Settings;
 }
