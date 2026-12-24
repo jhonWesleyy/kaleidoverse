@@ -9,7 +9,7 @@ const ease = (rate: number, dt: number) => 1 - Math.exp(-dt * rate);
 /** Os planos se repetem a cada 1024: o corredor não tem fim e os números não crescem. */
 export const CORRIDOR_LENGTH = 1024;
 /** Impulso extra, em planos por segundo, no meio da travessia do portal. */
-const GATE_RUSH = 1.1;
+const GATE_RUSH = 0.3;
 const SEED_START: Pair = [3.1, 8.4];
 
 export class Motion {

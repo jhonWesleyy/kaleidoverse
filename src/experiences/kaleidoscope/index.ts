@@ -47,7 +47,7 @@ function createPasses() {
     tone: new FullscreenPass(toneShader, { src: texture(), bloom: texture(), prev: texture(), limit: { value: 1 } }),
     portal: new FullscreenPass(portalShader, {
       deep, glow, wire, src: texture(), res: vec2(), center: vec2(), light: vec2(),
-      radius: { value: 1 }, zoom: { value: 1 }, plain: { value: 1 },
+      radius: { value: 1 }, zoom: { value: 1 }, detail: { value: 1 }, plain: { value: 1 },
     }),
     show: new FullscreenPass(showShader, { src: texture() }),
   };
@@ -209,6 +209,7 @@ export class Kaleidoscope implements Experience {
       uniforms.light.value.set(width / 2 + motion.light[0] * half, height / 2 + motion.light[1] * half);
       uniforms.radius.value = view.radius;
       uniforms.zoom.value = view.zoom;
+      uniforms.detail.value = view.detail;
       uniforms.plain.value = view.plain;
     }
     this.passes.portal.render(this.renderer, null);

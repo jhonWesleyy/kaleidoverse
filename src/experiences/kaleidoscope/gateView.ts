@@ -6,9 +6,14 @@ export interface GateView {
   readonly radius: number;
   /** Quantos pixels da cena cabem em um pixel da abertura. */
   readonly zoom: number;
+  /** Relevo do aro. Some durante a travessia: riscos finos passando depressa pela tela piscariam. */
+  readonly detail: number;
   /** Quanto da imagem em tela cheia já aparece por cima. */
   readonly plain: number;
 }
+
+/** Parte da travessia em que o aro perde o relevo, enquanto ainda quase não se move. */
+const DETAIL_FADE = 0.2;
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -20,10 +25,10 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
  */
 export function gateView(gate: Gate, width: number, height: number, calm: boolean): GateView {
   const { progress, x, y, radius: start } = gate;
-  if (progress >= 1) return { x: width / 2, y: height / 2, radius: width + height, zoom: 1, plain: 1 };
+  if (progress >= 1) return { x: width / 2, y: height / 2, radius: width + height, zoom: 1, detail: 0, plain: 1 };
   const full = Math.min(width, height) / 2;
   // No movimento reduzido nada cresce: uma imagem se dissolve na outra.
-  if (calm) return { x, y, radius: start, zoom: Math.max(1, full / start), plain: smooth(progress) };
+  if (calm) return { x, y, radius: start, zoom: Math.max(1, full / start), detail: 1, plain: smooth(progress) };
 
   const end = Math.hypot(width, height) * 0.51;
   const radius = start * (end / start) ** smooth(progress);
@@ -33,6 +38,7 @@ export function gateView(gate: Gate, width: number, height: number, calm: boolea
     y: mix(y, height / 2, arrived),
     radius,
     zoom: Math.max(1, full / radius),
+    detail: 1 - smooth(Math.min(1, progress / DETAIL_FADE)),
     plain: 0,
   };
 }
