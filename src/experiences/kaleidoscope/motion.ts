@@ -21,9 +21,16 @@ export class Motion {
   light: Pair = [0.3, 0.35];
   /** Cabeça de quem está no corredor: deslocamento em x e y e inclinação, em radianos. */
   head: [number, number, number] = [0, 0, 0];
+  /** Quantas vezes as peças foram embaralhadas. */
+  shakes = 0;
   private speed = 0;
   private spinSpeed = 0;
   private seedTarget: Pair = [...SEED_START];
+
+  /** Velocidade que a pessoa deu à viagem, em planos por segundo. */
+  get pace() {
+    return Math.abs(this.speed);
+  }
 
   advance({ dt, still, gate, input, settings }: Frame, random: () => number = Math.random) {
     const { calm } = settings;
@@ -69,6 +76,7 @@ export class Motion {
   }
 
   private shake(distance: number, random: () => number) {
+    this.shakes++;
     const angle = random() * Math.PI * 2;
     const [x, y] = this.seedTarget;
     this.seedTarget = [x + Math.cos(angle) * distance, y + Math.sin(angle) * distance];

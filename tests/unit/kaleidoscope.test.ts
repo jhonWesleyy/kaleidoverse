@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gateView } from '../../src/experiences/kaleidoscope/gateView';
 import { flashLimit } from '../../src/experiences/kaleidoscope/flashLimit';
+import { MOODS } from '../../src/experiences/kaleidoscope/score';
 import { CORRIDOR_LENGTH, Motion } from '../../src/experiences/kaleidoscope/motion';
 import { PALETTE_NAMES } from '../../src/experiences/kaleidoscope/options';
 import { PALETTES } from '../../src/experiences/kaleidoscope/palettes';
@@ -32,6 +33,15 @@ describe('movimento', () => {
   it('limita a velocidade por mais forte que seja o scroll', () => {
     expect(travelled(frame({ travel: 1000 }))).toBeLessThan(2.4);
     expect(travelled(frame({ travel: 1000, calm: true }))).toBeLessThan(0.5);
+  });
+
+  it('conta ao som a velocidade, sempre positiva, e cada embaralhada', () => {
+    const motion = new Motion();
+    expect(motion).toMatchObject({ pace: 0, shakes: 0 });
+    const shaken = frame({ travel: -1 });
+    motion.advance({ ...shaken, input: { ...shaken.input, shake: true } });
+    expect(motion.pace).toBeGreaterThan(0.9);
+    expect(motion.shakes).toBe(1);
   });
 
   it('para ao pausar', () => {
@@ -107,15 +117,16 @@ describe('limitador de flashes', () => {
 });
 
 describe('configurações', () => {
-  it('cada nome de atmosfera tem uma paleta', () => {
+  it('cada nome de atmosfera tem uma paleta e um som', () => {
     expect(PALETTES).toHaveLength(PALETTE_NAMES.length);
+    expect(MOODS).toHaveLength(PALETTE_NAMES.length);
   });
   it('descarta valores salvos inválidos', () => {
-    expect(readSaved({ mirrors: 99, palette: -1, quality: 'ultra', calm: 'sim' }, false)).toEqual({
-      mirrors: 6, palette: 0, quality: 'auto', calm: false,
+    expect(readSaved({ mirrors: 99, palette: -1, quality: 'ultra', calm: 'sim', sound: 1, volume: 400 }, false)).toEqual({
+      mirrors: 6, palette: 0, quality: 'auto', calm: false, sound: false, volume: 70,
     });
-    expect(readSaved({ mirrors: 9, palette: 3, quality: 'baixa', calm: false }, true)).toEqual({
-      mirrors: 9, palette: 3, quality: 'baixa', calm: true,
+    expect(readSaved({ mirrors: 9, palette: 3, quality: 'baixa', calm: false, sound: true, volume: 0 }, true)).toEqual({
+      mirrors: 9, palette: 3, quality: 'baixa', calm: true, sound: true, volume: 0,
     });
   });
 });

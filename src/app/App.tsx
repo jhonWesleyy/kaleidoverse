@@ -5,16 +5,18 @@ import { Controls } from '../ui/Controls';
 import { Intro } from '../ui/Intro';
 import { Meter } from '../ui/Meter';
 import { SettingsPanel } from '../ui/SettingsPanel';
+import { SoundButton } from '../ui/SoundButton';
 import { Unsupported } from '../ui/Unsupported';
 import { StageView } from './StageView';
 import { useAddress } from './useAddress';
 import { useIdle } from './useIdle';
+import { useSound } from './useSound';
 
 /** Tempo para os textos da página inicial sumirem depois de entrar. */
 const INTRO_FADE_MS = 500;
 
 export function App() {
-  const { started, paused, visit, enter, leave, togglePause } = useApp();
+  const { started, paused, visit, enter, leave, togglePause, toggleSound } = useApp();
   const stageRef = useRef<Stage | null>(null);
   const holeRef = useRef<HTMLDivElement>(null);
   const [introGone, setIntroGone] = useState(false);
@@ -22,6 +24,7 @@ export function App() {
   const [failure, setFailure] = useState<string | null>(null);
   const idle = useIdle(started && !paused && !panelOpen);
 
+  const followMovement = useSound();
   useAddress();
 
   const refresh = useCallback(() => stageRef.current?.refresh(), []);
@@ -68,6 +71,9 @@ export function App() {
         case 'a':
           setPanelOpen((open) => !open);
           break;
+        case 's':
+          toggleSound();
+          break;
         case ' ':
           // Em um botão, espaço já aciona o próprio botão.
           if (onControl) break;
@@ -78,19 +84,20 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [started, panelOpen, shake, exit, togglePause]);
+  }, [started, panelOpen, shake, exit, togglePause, toggleSound]);
 
   if (failure) return <Unsupported reason={failure} />;
 
   return (
     <>
-      <StageView key={visit} stageRef={stageRef} holeRef={holeRef} onFail={setFailure} />
+      <StageView key={visit} stageRef={stageRef} holeRef={holeRef} onMovement={followMovement} onFail={setFailure} />
       {started && (
         <>
           <Meter />
           <div
             className={`transition-opacity duration-500 focus-within:opacity-100 motion-reduce:transition-none ${idle ? 'pointer-events-none opacity-0' : ''}`}
           >
+            <SoundButton />
             {panelOpen && <SettingsPanel stageRef={stageRef} />}
             <Controls
               paused={paused}
