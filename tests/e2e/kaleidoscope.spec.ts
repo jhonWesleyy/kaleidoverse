@@ -98,7 +98,7 @@ test('nenhum pixel muda mais que o limite por quadro', async ({ page }) => {
     if (!stage) throw new Error('palco');
     stage.halt();
     // O limite vale por ponto da cena. Na travessia a cena é ampliada, e quem a cobre é o teste de flashes.
-    for (let i = 0; i < 60; i++) stage.step(1 / 20);
+    for (let i = 0; i < 3; i++) stage.step(1);
     const gl = stage.renderer.getContext();
     const { width, height } = stage.renderer.domElement;
     let last = new Uint8Array(width * height * 4);
