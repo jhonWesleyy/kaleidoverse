@@ -4,7 +4,7 @@ dist-e2e/
 test-results/
 playwright-report/
 *.tsbuildinfo
-.wrangler/
+.vercel/
 .env
 .env.*
 !.env.example

@@ -19,6 +19,10 @@ npm run dev
 | `npm run test:e2e` | Testes no navegador. Na primeira vez, rode antes `npx playwright install chromium` |
 | `npm run build` | Gera o site em `dist/` |
 
+## Publicação
+
+O site é só de arquivos estáticos e fica na Vercel. Com o repositório importado lá, cada mudança na `main` publica o site e cada pull request ganha um endereço de teste. As opções ficam em `vercel.json`.
+
 ## Como o código se organiza
 
 - `src/app` e `src/ui`: telas e controles, em React.
