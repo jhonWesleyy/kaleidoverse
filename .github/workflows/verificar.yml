@@ -53,6 +53,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.motor }}
+      # O servidor não tem placa de som, e sem uma o Firefox nunca inicia o áudio.
+      - if: matrix.motor == 'firefox'
+        run: sudo apt-get install -y pulseaudio && pulseaudio --start && pactl load-module module-null-sink
       - run: ${{ matrix.tela }} npx playwright test ${{ matrix.projetos }}
         env:
           LIBGL_ALWAYS_SOFTWARE: ${{ matrix.tela && '1' || '' }}
