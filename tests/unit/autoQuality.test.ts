@@ -28,6 +28,22 @@ describe('qualidade automática', () => {
     expect(settle(() => 30)).toEqual([2, 1, 2]);
   });
 
+  it('volta a descer se o aparelho esquentar depois', () => {
+    const auto = new AutoQuality(0);
+    for (let i = 1; i <= 5; i++) auto.evaluate(48, i * 6000);
+    expect(auto.level).toBe(2);
+    auto.evaluate(33, 60_000);
+    expect(auto.level).toBe(1);
+  });
+
+  it('compara dois níveis com calma antes de desistir de descer', () => {
+    const auto = new AutoQuality(0);
+    expect(auto.evaluate(49, 3000)).toBe(1);
+    expect(auto.evaluate(50, 6000)).toBeNull();
+    expect(auto.evaluate(58, 8000)).toBeNull();
+    expect(auto.level).toBe(1);
+  });
+
   it('espera a medição estabilizar', () => {
     expect(new AutoQuality(0).evaluate(10, 1000)).toBeNull();
   });
