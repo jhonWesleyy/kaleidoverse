@@ -2,6 +2,7 @@ import { type Texture, Vector2, Vector3, type WebGLRenderer, type WebGLRenderTar
 import type { Experience, Frame, StageContext } from '../../stage/experience';
 import type { QualityLevel } from '../../stage/quality';
 import { flashLimit } from './flashLimit';
+import { type GateView, gateView } from './gateView';
 import { Motion } from './motion';
 import { PALETTES } from './palettes';
 import { FullscreenPass } from './passes/FullscreenPass';
@@ -10,6 +11,7 @@ import blurShader from './shaders/blur.frag.glsl?raw';
 import cosmosShader from './shaders/cosmos.frag.glsl?raw';
 import glassShader from './shaders/glass.frag.glsl?raw';
 import mirrorShader from './shaders/mirror.frag.glsl?raw';
+import portalShader from './shaders/portal.frag.glsl?raw';
 import raysShader from './shaders/rays.frag.glsl?raw';
 import showShader from './shaders/show.frag.glsl?raw';
 import toneShader from './shaders/tone.frag.glsl?raw';
@@ -43,6 +45,10 @@ function createPasses() {
     blur: new FullscreenPass(blurShader, { src: texture(), dir: vec2(), first: { value: 0 } }),
     rays: new FullscreenPass(raysShader, { src: texture(), core: vec2() }),
     tone: new FullscreenPass(toneShader, { src: texture(), bloom: texture(), prev: texture(), limit: { value: 1 } }),
+    portal: new FullscreenPass(portalShader, {
+      deep, glow, wire, src: texture(), res: vec2(), center: vec2(), light: vec2(),
+      radius: { value: 1 }, zoom: { value: 1 }, detail: { value: 1 }, plain: { value: 1 },
+    }),
     show: new FullscreenPass(showShader, { src: texture() }),
   };
 }
@@ -74,6 +80,7 @@ export class Kaleidoscope implements Experience {
   private targets: ReturnType<typeof createTargets> | null = null;
   private glassSize = 0;
   private limit = 1;
+  private view: GateView | null = null;
   /** Verdadeiro quando não há quadro anterior para o limitador comparar. */
   private fresh = true;
   private painted = false;
@@ -108,7 +115,11 @@ export class Kaleidoscope implements Experience {
   update(frame: Frame) {
     this.motion.advance(frame);
     this.paint(frame);
-    this.limit = this.fresh || frame.still ? 1 : flashLimit(frame.dt, frame.settings.calm);
+    // Ampliar a imagem pela abertura também muda o brilho de cada ponto da tela, e por isso o limite aperta.
+    const crossing = !frame.still && frame.gate.progress < 1;
+    const size = this.targets?.scene;
+    if (size) this.view = gateView(frame.gate, size.width, size.height, frame.settings.calm);
+    this.limit = this.fresh || (frame.still && frame.dt === 0) ? 1 : flashLimit(frame.dt, frame.settings.calm || crossing);
   }
 
   render() {
@@ -158,8 +169,7 @@ export class Kaleidoscope implements Experience {
     tone.limit.value = this.limit;
     passes.tone.render(renderer, current);
 
-    passes.show.uniforms.src.value = current.texture;
-    passes.show.render(renderer, null);
+    this.showThrough(current);
 
     targets.current = previous;
     targets.previous = current;
@@ -185,6 +195,24 @@ export class Kaleidoscope implements Experience {
     this.glass?.dispose();
     this.glass = glassTarget(size);
     this.glassSize = size;
+  }
+
+  /** Desenha na tela o que se vê pela abertura, ou a imagem inteira depois de entrar. */
+  private showThrough({ texture, width, height }: WebGLRenderTarget) {
+    const { uniforms } = this.passes.portal;
+    uniforms.src.value = texture;
+    uniforms.res.value.set(width, height);
+    const { view, motion } = this;
+    if (view) {
+      const half = Math.min(width, height) / 2;
+      uniforms.center.value.set(view.x, view.y);
+      uniforms.light.value.set(width / 2 + motion.light[0] * half, height / 2 + motion.light[1] * half);
+      uniforms.radius.value = view.radius;
+      uniforms.zoom.value = view.zoom;
+      uniforms.detail.value = view.detail;
+      uniforms.plain.value = view.plain;
+    }
+    this.passes.portal.render(this.renderer, null);
   }
 
   private blur(from: WebGLRenderTarget, to: WebGLRenderTarget, x: number, y: number, first = false) {

@@ -5,11 +5,12 @@ import { useApp } from '../store/settings';
 
 interface Props {
   stageRef: RefObject<Stage | null>;
+  holeRef: RefObject<HTMLElement | null>;
   onFail: (reason: string) => void;
 }
 
 /** Liga o palco ao React: monta, entrega as configurações e desmonta. */
-export function StageView({ stageRef, onFail }: Props) {
+export function StageView({ stageRef, holeRef, onFail }: Props) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,11 +27,13 @@ export function StageView({ stageRef, onFail }: Props) {
       stage = new Stage(host.current, new Kaleidoscope(), {
         label: 'Caleidoscópio generativo: um corredor infinito de vitrais espelhados',
         settings: useApp.getState,
+        hole: () => holeRef.current?.getBoundingClientRect() ?? null,
         onReport: (report) => useReport.setState({ report }),
       });
       stageRef.current = stage;
       if (import.meta.env.MODE === 'e2e') window.__palco = stage;
       await stage.start();
+      host.current.style.opacity = '1';
       if (useApp.getState().started) stage.focus();
     };
     mount().catch((error: unknown) => {
@@ -44,7 +47,7 @@ export function StageView({ stageRef, onFail }: Props) {
       stageRef.current = null;
       useReport.setState({ report: null });
     };
-  }, [stageRef, onFail]);
+  }, [stageRef, holeRef, onFail]);
 
-  return <div ref={host} className="fixed inset-0" />;
+  return <div ref={host} className="fixed inset-0 opacity-0 transition-opacity duration-700" />;
 }

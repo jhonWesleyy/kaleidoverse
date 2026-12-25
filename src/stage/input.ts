@@ -17,11 +17,14 @@ export class StageInput {
   private travel = 0;
   private spin = 0;
   private shake = false;
+  /** Quando o ponteiro se mexeu pela última vez. */
+  movedAt = -Infinity;
 
   constructor(private readonly target: HTMLElement) {
     const { signal } = this.abort;
     target.addEventListener('pointerdown', this.onDown, { signal });
-    target.addEventListener('pointermove', this.onMove, { signal });
+    // Na janela, para a luz seguir o ponteiro também por cima dos textos e botões.
+    window.addEventListener('pointermove', this.onMove, { signal });
     target.addEventListener('pointerup', this.onUp, { signal });
     target.addEventListener('pointercancel', this.onUp, { signal });
     target.addEventListener('wheel', this.onWheel, { signal, passive: false });
@@ -53,6 +56,7 @@ export class StageInput {
 
   private place(e: PointerEvent) {
     const box = this.target.getBoundingClientRect();
+    this.movedAt = performance.now();
     const half = Math.min(box.width, box.height) / 2;
     this.pointer = [
       clamp((e.clientX - box.left - box.width / 2) / half, -1.4, 1.4),

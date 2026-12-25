@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { gateView } from '../../src/experiences/kaleidoscope/gateView';
 import { flashLimit } from '../../src/experiences/kaleidoscope/flashLimit';
 import { CORRIDOR_LENGTH, Motion } from '../../src/experiences/kaleidoscope/motion';
 import { PALETTE_NAMES } from '../../src/experiences/kaleidoscope/options';
@@ -9,6 +10,7 @@ import { readSaved } from '../../src/store/settings';
 const frame = (change: { dt?: number; travel?: number; calm?: boolean; paused?: boolean } = {}): Frame => ({
   dt: change.dt ?? 1 / 60,
   still: false,
+  gate: { progress: 1, x: 0, y: 0, radius: 1 },
   input: { pointer: [0, 0], travel: change.travel ?? 0, spin: 0, shake: false },
   settings: { mirrors: 6, palette: 0, calm: change.calm ?? false, paused: change.paused ?? false },
 });
@@ -58,6 +60,39 @@ describe('movimento', () => {
     expect(sway(false)).toBeGreaterThan(0.01);
     expect(sway(false)).toBeLessThan(0.05);
     expect(sway(true)).toBe(0);
+  });
+});
+
+describe('portal', () => {
+  const [width, height] = [1200, 700];
+  const at = (progress: number, calm = false) => gateView({ progress, x: 900, y: 350, radius: 230 }, width, height, calm);
+
+  it('começa exatamente sobre a abertura da página', () => {
+    expect(at(0)).toMatchObject({ x: 900, y: 350, radius: 230, plain: 0 });
+  });
+
+  it('cresce sempre e nunca mostra além da borda da cena', () => {
+    let last = 0;
+    for (let i = 0; i < 100; i++) {
+      const { x, y, radius, zoom } = at(i / 100);
+      expect(radius).toBeGreaterThanOrEqual(last);
+      last = radius;
+      // Pontos da tela dentro da abertura, medidos na cena a partir do centro dela.
+      const reach = (from: number, size: number) => Math.min(radius, Math.max(from, size - from)) * zoom;
+      expect(reach(x, width)).toBeLessThanOrEqual(width / 2 + 1);
+      expect(reach(y, height)).toBeLessThanOrEqual(height / 2 + 1);
+    }
+  });
+
+  it('termina com a abertura fora da tela e a cena no tamanho real', () => {
+    const end = at(0.999);
+    expect(end.radius).toBeGreaterThan(Math.hypot(width, height) / 2);
+    expect(end.zoom).toBe(1);
+    expect(at(1).plain).toBe(1);
+  });
+
+  it('não cresce no movimento reduzido', () => {
+    expect(at(0.5, true)).toMatchObject({ x: 900, y: 350, radius: 230, plain: 0.5 });
   });
 });
 

@@ -8,6 +8,8 @@ const ease = (rate: number, dt: number) => 1 - Math.exp(-dt * rate);
 
 /** Os planos se repetem a cada 1024: o corredor não tem fim e os números não crescem. */
 export const CORRIDOR_LENGTH = 1024;
+/** Impulso extra, em planos por segundo, no meio da travessia do portal. */
+const GATE_RUSH = 0.3;
 const SEED_START: Pair = [3.1, 8.4];
 
 export class Motion {
@@ -23,17 +25,20 @@ export class Motion {
   private spinSpeed = 0;
   private seedTarget: Pair = [...SEED_START];
 
-  advance({ dt, input, settings }: Frame, random: () => number = Math.random) {
+  advance({ dt, still, gate, input, settings }: Frame, random: () => number = Math.random) {
     const { calm } = settings;
-    const run = settings.paused ? 0 : 1;
+    const run = settings.paused || still ? 0 : 1;
     this.time += dt * run * (calm ? 0.35 : 1);
 
-    this.speed = clamp(this.speed + input.travel, calm ? 0.5 : 2.4);
+    // Durante a travessia quem conduz é o portal.
+    const free = !still && gate.progress >= 1;
+    this.speed = clamp(this.speed + (free ? input.travel : 0), calm ? 0.5 : 2.4);
     const drift = (calm ? 0.07 : 0.34) * run;
-    this.position = (this.position + dt * (drift + this.speed) + CORRIDOR_LENGTH) % CORRIDOR_LENGTH;
+    const rush = calm ? 0 : GATE_RUSH * Math.sin(Math.PI * gate.progress) * run;
+    this.position = (this.position + dt * (drift + rush + this.speed) + CORRIDOR_LENGTH) % CORRIDOR_LENGTH;
     this.speed *= Math.exp(-dt * 1.7);
 
-    this.spinSpeed = clamp(this.spinSpeed + input.spin, calm ? 0.25 : 2);
+    this.spinSpeed = clamp(this.spinSpeed + (free ? input.spin : 0), calm ? 0.25 : 2);
     this.spin += dt * ((calm ? 0 : 0.035) * run + this.spinSpeed);
     this.spinSpeed *= Math.exp(-dt * 2.2);
 

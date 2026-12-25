@@ -13,6 +13,11 @@
   --color-accent: #ff8f78;
 }
 
+/* Tela larga o bastante para pôr o texto ao lado da abertura. */
+@custom-variant wide (@media (min-width: 48rem) or ((min-width: 36rem) and (max-height: 30rem)));
+/* Celular deitado: tudo mais compacto, para a entrada caber sem rolar. */
+@custom-variant short (@media (min-width: 36rem) and (max-height: 30rem));
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -48,6 +53,15 @@
   canvas:focus-visible {
     outline-offset: -4px;
   }
+}
+
+/* A abertura é o maior círculo que cabe no espaço livre, com folga para o aro desenhado em volta. */
+@utility gate-space {
+  container-type: size;
+}
+@utility gate-hole {
+  width: min(86cqw, 86cqh);
+  aspect-ratio: 1;
 }
 
 /* Margens que respeitam o recorte da tela em celulares. */

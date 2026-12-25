@@ -7,20 +7,50 @@ import { Meter } from '../ui/Meter';
 import { SettingsPanel } from '../ui/SettingsPanel';
 import { Unsupported } from '../ui/Unsupported';
 import { StageView } from './StageView';
+import { useAddress } from './useAddress';
 import { useIdle } from './useIdle';
+
+/** Tempo para os textos da página inicial sumirem depois de entrar. */
+const INTRO_FADE_MS = 500;
 
 export function App() {
   const { started, paused, visit, enter, leave, togglePause } = useApp();
   const stageRef = useRef<Stage | null>(null);
+  const holeRef = useRef<HTMLDivElement>(null);
+  const [introGone, setIntroGone] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const idle = useIdle(started && !paused && !panelOpen);
 
+  useAddress();
+
+  const refresh = useCallback(() => stageRef.current?.refresh(), []);
   const shake = useCallback(() => stageRef.current?.input.requestShake(), []);
   const exit = useCallback(() => {
     setPanelOpen(false);
     leave();
   }, [leave]);
+
+  useEffect(() => {
+    if (!started) return;
+    const timer = window.setTimeout(() => setIntroGone(true), INTRO_FADE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setIntroGone(false);
+    };
+  }, [started]);
+
+  useEffect(() => {
+    if (!started) return;
+    // Qualquer toque ou tecla apressa a travessia do portal.
+    const skip = () => stageRef.current?.skipGate();
+    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', skip);
+    return () => {
+      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', skip);
+    };
+  }, [started]);
 
   useEffect(() => {
     if (!started) return;
@@ -54,8 +84,8 @@ export function App() {
 
   return (
     <>
-      <StageView key={visit} stageRef={stageRef} onFail={setFailure} />
-      {started ? (
+      <StageView key={visit} stageRef={stageRef} holeRef={holeRef} onFail={setFailure} />
+      {started && (
         <>
           <Meter />
           <div
@@ -72,8 +102,12 @@ export function App() {
             />
           </div>
         </>
-      ) : (
+      )}
+      {!(started && introGone) && (
         <Intro
+          holeRef={holeRef}
+          leaving={started}
+          onMove={refresh}
           onEnter={(calm) => {
             enter(calm);
             stageRef.current?.focus();
