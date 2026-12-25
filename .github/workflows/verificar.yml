@@ -35,7 +35,9 @@ jobs:
           - nome: Firefox
             maquina: ubuntu-latest
             motor: firefox
-            projetos: --project=firefox
+            projetos: --project=firefox --headed
+            # Sem janela, o Firefox no Linux não oferece WebGL: usa uma tela virtual.
+            tela: xvfb-run -a
           - nome: Safari
             maquina: macos-latest
             motor: webkit
@@ -51,7 +53,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.motor }}
-      - run: npx playwright test ${{ matrix.projetos }}
+      - run: ${{ matrix.tela }} npx playwright test ${{ matrix.projetos }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: ${{ matrix.tela && '1' || '' }}
+      - if: failure()
+        run: head -n 60 test-results/*/error-context.md
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
