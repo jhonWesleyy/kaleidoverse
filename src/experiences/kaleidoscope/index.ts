@@ -7,13 +7,22 @@ import { PALETTES } from './palettes';
 import { FullscreenPass } from './passes/FullscreenPass';
 import { glassTarget, imageTarget } from './passes/targets';
 import blurShader from './shaders/blur.frag.glsl?raw';
+import cosmosShader from './shaders/cosmos.frag.glsl?raw';
 import glassShader from './shaders/glass.frag.glsl?raw';
 import mirrorShader from './shaders/mirror.frag.glsl?raw';
+import raysShader from './shaders/rays.frag.glsl?raw';
 import showShader from './shaders/show.frag.glsl?raw';
 import toneShader from './shaders/tone.frag.glsl?raw';
 
+/** Lado da textura da nebulosa. Ela é suave, então não precisa acompanhar a tela. */
+const COSMOS_SIZE = 448;
+/** Menor lado da imagem, em pixels, até onde o ladrilho reduzido basta. */
+const NARROW = 900;
+const NARROW_GLASS = 768;
+
 const texture = () => ({ value: null as Texture | null });
 const vec2 = () => ({ value: new Vector2() });
+const vec3 = () => ({ value: new Vector3() });
 const color = () => ({ value: new Vector3() });
 
 function createPasses() {
@@ -24,12 +33,15 @@ function createPasses() {
   const pal = { value: Array.from({ length: 5 }, () => new Vector3()) };
   const t = { value: 0 };
   return {
-    glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire }),
+    glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire, spread: { value: 1 } }),
+    cosmos: new FullscreenPass(cosmosShader, { t, pal, deep, glow }),
     mirror: new FullscreenPass(mirrorShader, {
-      t, deep, glow, glass: texture(), nrm: texture(), res: vec2(), bend: vec2(), light: vec2(),
+      pal, wire, simple: { value: false }, cosmos: texture(),
+      t, deep, glow, glass: texture(), nrm: texture(), res: vec2(), bend: vec2(), light: vec2(), cam: vec3(),
       fly: { value: 0 }, spin: { value: 0 }, mirrors: { value: 6 }, tex: { value: 0 }, layers: { value: 0 },
     }),
     blur: new FullscreenPass(blurShader, { src: texture(), dir: vec2(), first: { value: 0 } }),
+    rays: new FullscreenPass(raysShader, { src: texture(), core: vec2() }),
     tone: new FullscreenPass(toneShader, { src: texture(), bloom: texture(), prev: texture(), limit: { value: 1 } }),
     show: new FullscreenPass(showShader, { src: texture() }),
   };
@@ -57,8 +69,10 @@ export class Kaleidoscope implements Experience {
   private quality!: QualityLevel;
   private halfFloat = false;
   private passes!: ReturnType<typeof createPasses>;
-  private glass!: WebGLRenderTarget;
+  private glass: WebGLRenderTarget | null = null;
+  private cosmos!: WebGLRenderTarget;
   private targets: ReturnType<typeof createTargets> | null = null;
+  private glassSize = 0;
   private limit = 1;
   /** Verdadeiro quando não há quadro anterior para o limitador comparar. */
   private fresh = true;
@@ -69,13 +83,15 @@ export class Kaleidoscope implements Experience {
     this.quality = quality;
     this.halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     this.passes = createPasses();
-    this.glass = glassTarget(quality.textureSize);
+    this.fitGlass();
+    this.cosmos = imageTarget(COSMOS_SIZE, COSMOS_SIZE, this.halfFloat);
     renderer.domElement.addEventListener('webglcontextrestored', this.onRestored);
   }
 
   resize(width: number, height: number) {
     const before = this.targets;
     this.targets = createTargets(width, height, this.halfFloat);
+    this.fitGlass();
     if (before && !this.fresh) {
       // Leva a imagem atual para o novo tamanho: trocar a qualidade não pode piscar.
       this.passes.show.uniforms.src.value = before.previous.texture;
@@ -85,11 +101,8 @@ export class Kaleidoscope implements Experience {
   }
 
   setQuality(quality: QualityLevel) {
-    if (quality.textureSize !== this.quality.textureSize) {
-      this.glass.dispose();
-      this.glass = glassTarget(quality.textureSize);
-    }
     this.quality = quality;
+    this.fitGlass();
   }
 
   update(frame: Frame) {
@@ -99,23 +112,29 @@ export class Kaleidoscope implements Experience {
   }
 
   render() {
-    if (!this.targets) return;
-    const { passes, renderer, targets, glass, motion, quality } = this;
+    const { targets, glass } = this;
+    if (!targets || !glass) return;
+    const { passes, renderer, motion, quality } = this;
     const { scene, bloomA, bloomB, current, previous } = targets;
 
     passes.glass.uniforms.t.value = motion.time;
     passes.glass.uniforms.seed.value.set(...motion.seed);
+    passes.glass.uniforms.spread.value = quality.simple ? 0 : 1;
     passes.glass.render(renderer, glass);
+    passes.cosmos.render(renderer, this.cosmos);
 
     const mirror = passes.mirror.uniforms;
     mirror.glass.value = glass.textures[0] ?? null;
     mirror.nrm.value = glass.textures[1] ?? null;
+    mirror.simple.value = quality.simple;
+    mirror.cosmos.value = this.cosmos.texture;
     mirror.res.value.set(scene.width, scene.height);
     mirror.bend.value.set(...motion.bend);
     mirror.light.value.set(...motion.light);
+    mirror.cam.value.set(...motion.head);
     mirror.fly.value = motion.position;
     mirror.spin.value = motion.spin;
-    mirror.tex.value = quality.textureSize;
+    mirror.tex.value = this.glassSize;
     mirror.layers.value = quality.layers;
     passes.mirror.render(renderer, scene);
 
@@ -125,9 +144,16 @@ export class Kaleidoscope implements Experience {
     this.blur(bloomB, bloomA, 3.4 / width, 0);
     this.blur(bloomA, bloomB, 0, 3.4 / height);
 
+    // Mesma projeção do passo dos espelhos: a luz fica no fim da curva do corredor.
+    const base = Math.min(scene.width, scene.height) * 0.7 + Math.max(scene.width, scene.height) * 0.3;
+    const rays = passes.rays.uniforms;
+    rays.src.value = bloomB.texture;
+    rays.core.value.set(0.5 + (motion.bend[0] * base) / scene.width / 4, 0.5 + (motion.bend[1] * base) / scene.height / 4);
+    passes.rays.render(renderer, bloomA);
+
     const tone = passes.tone.uniforms;
     tone.src.value = scene.texture;
-    tone.bloom.value = bloomB.texture;
+    tone.bloom.value = bloomA.texture;
     tone.prev.value = previous.texture;
     tone.limit.value = this.limit;
     passes.tone.render(renderer, current);
@@ -143,9 +169,22 @@ export class Kaleidoscope implements Experience {
   dispose() {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.onRestored);
     for (const pass of Object.values(this.passes)) pass.dispose();
-    this.glass.dispose();
+    this.glass?.dispose();
+    this.glass = null;
+    this.cosmos.dispose();
     if (this.targets) for (const target of Object.values(this.targets)) target.dispose();
     this.targets = null;
+  }
+
+  /** Em tela estreita, como a do celular, um ladrilho menor já tem mais detalhe do que os pixels mostram. */
+  private fitGlass() {
+    const { targets, quality } = this;
+    const narrow = targets !== null && Math.min(targets.scene.width, targets.scene.height) <= NARROW;
+    const size = narrow ? Math.min(quality.textureSize, NARROW_GLASS) : quality.textureSize;
+    if (this.glass && size === this.glassSize) return;
+    this.glass?.dispose();
+    this.glass = glassTarget(size);
+    this.glassSize = size;
   }
 
   private blur(from: WebGLRenderTarget, to: WebGLRenderTarget, x: number, y: number, first = false) {

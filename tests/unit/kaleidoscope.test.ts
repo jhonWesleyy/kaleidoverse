@@ -44,6 +44,21 @@ describe('movimento', () => {
     motion.advance(frame({ travel: 5, dt: 0.5 }));
     expect(motion.position).toBeLessThan(2);
   });
+
+  it('balança a cabeça de leve, e nada no movimento reduzido', () => {
+    const sway = (calm: boolean) => {
+      const motion = new Motion();
+      let most = 0;
+      for (let i = 0; i < 1800; i++) {
+        motion.advance(frame({ calm }));
+        most = Math.max(most, ...motion.head.map(Math.abs));
+      }
+      return most;
+    };
+    expect(sway(false)).toBeGreaterThan(0.01);
+    expect(sway(false)).toBeLessThan(0.05);
+    expect(sway(true)).toBe(0);
+  });
 });
 
 describe('limitador de flashes', () => {
