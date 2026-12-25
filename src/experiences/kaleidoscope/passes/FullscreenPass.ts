@@ -26,6 +26,15 @@ export class FullscreenPass<U extends Record<string, IUniform>> {
     renderer.render(this.mesh, camera);
   }
 
+  /** Desenha só uma das `count` faixas horizontais do alvo e conserva as outras. */
+  renderStrip(renderer: WebGLRenderer, target: WebGLRenderTarget, index: number, count: number) {
+    const height = target.height / count;
+    target.scissor.set(0, index * height, target.width, height);
+    target.scissorTest = true;
+    this.render(renderer, target);
+    target.scissorTest = false;
+  }
+
   dispose() {
     this.geometry.dispose();
     this.material.dispose();

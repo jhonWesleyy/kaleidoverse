@@ -34,6 +34,8 @@ const MAX_STEP = 0.05;
 const REPORT_MS = 500;
 /** Por quanto tempo a prévia continua se acomodando depois que o ponteiro para. */
 const PREVIEW_MS = 1500;
+/** Trocar de nível recria texturas. Os quadros logo depois não representam o nível novo. */
+const HITCH_MS = 400;
 
 /** Dono do canvas, do laço de quadros e da experiência em cena. */
 export class Stage {
@@ -52,6 +54,7 @@ export class Stage {
   private size = { width: 0, height: 0 };
   private last = 0;
   private reportedAt = 0;
+  private measureFrom = 0;
   private request = 0;
   private wasStarted = false;
   private ready = false;
@@ -163,7 +166,7 @@ export class Stage {
     }
     if (quality !== this.quality) this.chooseQuality(quality);
 
-    this.stats.add(ms);
+    if (now >= this.measureFrom) this.stats.add(ms);
     if (quality === 'auto') {
       const summary = this.stats.summary();
       const level = summary && this.auto.evaluate(summary.average, now);
@@ -194,13 +197,18 @@ export class Stage {
 
   private setLevel(level: number) {
     this.level = level;
-    this.stats.reset();
+    this.resetStats();
     this.experience.setQuality(levelAt(level));
     this.resize();
   }
 
-  private restartClock() {
+  private resetStats() {
     this.stats.reset();
+    this.measureFrom = performance.now() + HITCH_MS;
+  }
+
+  private restartClock() {
+    this.resetStats();
     this.last = performance.now();
     this.auto.settle(this.last);
   }

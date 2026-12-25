@@ -18,9 +18,15 @@ import toneShader from './shaders/tone.frag.glsl?raw';
 
 /** Lado da textura da nebulosa. Ela é suave, então não precisa acompanhar a tela. */
 const COSMOS_SIZE = 448;
-/** Menor lado da imagem, em pixels, até onde o ladrilho reduzido basta. */
-const NARROW = 900;
-const NARROW_GLASS = 768;
+/** Pixels do ladrilho de vidro por pixel de cena, no plano em foco mais próximo. Mais do que isso não aparece. */
+const GLASS_DENSITY = 0.83;
+const GLASS_STEP = 64;
+/** O vidro e a nebulosa mudam devagar: cada quadro refaz metade. Com mais faixas a emenda entre elas apareceria. */
+const STRIPS = 2;
+/** Deslocamento das peças por quadro, em células, a partir do qual a emenda entre faixas apareceria. */
+const FAST_SEED = 0.002;
+/** Segundos até as cores assentarem depois de trocar de paleta. */
+const REPAINT = 2.5;
 
 const texture = () => ({ value: null as Texture | null });
 const vec2 = () => ({ value: new Vector2() });
@@ -66,6 +72,10 @@ function createTargets(width: number, height: number, halfFloat: boolean) {
   };
 }
 
+/** Medida da cena usada na projeção, a mesma do passo dos espelhos. */
+const sceneBase = ({ width, height }: { width: number; height: number }) =>
+  Math.min(width, height) * 0.7 + Math.max(width, height) * 0.3;
+
 const paletteAt = (index: number) => PALETTES[index] ?? PALETTES[0];
 
 /** Corredor infinito de vitrais espelhados. */
@@ -84,6 +94,12 @@ export class Kaleidoscope implements Experience {
   /** Verdadeiro quando não há quadro anterior para o limitador comparar. */
   private fresh = true;
   private painted = false;
+  private palette = -1;
+  private repaint = 0;
+  private strip = 0;
+  /** Verdadeiro quando o vidro e a nebulosa precisam ser refeitos por inteiro. */
+  private stale = true;
+  private drawnSeed: readonly [number, number] = [0, 0];
 
   async init({ renderer, quality }: StageContext) {
     this.renderer = renderer;
@@ -115,6 +131,9 @@ export class Kaleidoscope implements Experience {
   update(frame: Frame) {
     this.motion.advance(frame);
     this.paint(frame);
+    const [x, y] = this.motion.seed;
+    const moved = Math.hypot(x - this.drawnSeed[0], y - this.drawnSeed[1]);
+    if (frame.dt === 0 || this.repaint > 0 || moved > FAST_SEED) this.stale = true;
     // Ampliar a imagem pela abertura também muda o brilho de cada ponto da tela, e por isso o limite aperta.
     const crossing = !frame.still && frame.gate.progress < 1;
     const size = this.targets?.scene;
@@ -131,8 +150,7 @@ export class Kaleidoscope implements Experience {
     passes.glass.uniforms.t.value = motion.time;
     passes.glass.uniforms.seed.value.set(...motion.seed);
     passes.glass.uniforms.spread.value = quality.simple ? 0 : 1;
-    passes.glass.render(renderer, glass);
-    passes.cosmos.render(renderer, this.cosmos);
+    this.renderSlow(glass);
 
     const mirror = passes.mirror.uniforms;
     mirror.glass.value = glass.textures[0] ?? null;
@@ -156,7 +174,7 @@ export class Kaleidoscope implements Experience {
     this.blur(bloomA, bloomB, 0, 3.4 / height);
 
     // Mesma projeção do passo dos espelhos: a luz fica no fim da curva do corredor.
-    const base = Math.min(scene.width, scene.height) * 0.7 + Math.max(scene.width, scene.height) * 0.3;
+    const base = sceneBase(scene);
     const rays = passes.rays.uniforms;
     rays.src.value = bloomB.texture;
     rays.core.value.set(0.5 + (motion.bend[0] * base) / scene.width / 4, 0.5 + (motion.bend[1] * base) / scene.height / 4);
@@ -186,15 +204,31 @@ export class Kaleidoscope implements Experience {
     this.targets = null;
   }
 
-  /** Em tela estreita, como a do celular, um ladrilho menor já tem mais detalhe do que os pixels mostram. */
+  /** O ladrilho só precisa do detalhe que os pixels da cena mostram. Custa o mesmo em qualquer resolução de tela. */
   private fitGlass() {
     const { targets, quality } = this;
-    const narrow = targets !== null && Math.min(targets.scene.width, targets.scene.height) <= NARROW;
-    const size = narrow ? Math.min(quality.textureSize, NARROW_GLASS) : quality.textureSize;
+    const shown = targets ? sceneBase(targets.scene) * GLASS_DENSITY : Infinity;
+    const size = Math.min(quality.textureSize, Math.ceil(shown / GLASS_STEP) * GLASS_STEP);
     if (this.glass && size === this.glassSize) return;
     this.glass?.dispose();
     this.glass = glassTarget(size);
+    this.stale = true;
     this.glassSize = size;
+  }
+
+  /** Reparte entre os quadros o custo fixo, que não diminui com a resolução da tela. */
+  private renderSlow(glass: WebGLRenderTarget) {
+    const { passes, renderer, cosmos } = this;
+    if (this.stale) {
+      passes.glass.render(renderer, glass);
+      passes.cosmos.render(renderer, cosmos);
+    } else {
+      passes.glass.renderStrip(renderer, glass, this.strip, STRIPS);
+      passes.cosmos.renderStrip(renderer, cosmos, this.strip, STRIPS);
+    }
+    this.strip = (this.strip + 1) % STRIPS;
+    this.stale = false;
+    this.drawnSeed = [...this.motion.seed];
   }
 
   /** Desenha na tela o que se vê pela abertura, ou a imagem inteira depois de entrar. */
@@ -226,6 +260,8 @@ export class Kaleidoscope implements Experience {
   /** Leva as cores aos poucos até a paleta escolhida. */
   private paint({ dt, settings }: Frame) {
     const palette = paletteAt(settings.palette);
+    this.repaint = settings.palette === this.palette ? Math.max(0, this.repaint - dt) : REPAINT;
+    this.palette = settings.palette;
     const amount = this.painted ? 1 - Math.exp(-dt * 2.2) : 1;
     this.painted = true;
     const target = new Vector3();
@@ -240,5 +276,6 @@ export class Kaleidoscope implements Experience {
 
   private readonly onRestored = () => {
     this.fresh = true;
+    this.stale = true;
   };
 }
