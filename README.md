@@ -17,6 +17,7 @@ npm run dev
 | --- | --- |
 | `npm run check` | Lint, tipos, testes de lógica e build |
 | `npm run test:e2e` | Testes no navegador. Na primeira vez, rode antes `npx playwright install chromium` |
+| `npx playwright test --project=firefox` | Os mesmos testes no Firefox. `safari` e `iphone` usam o motor do Safari. No GitHub rodam sozinhos |
 | `npm run build` | Gera o site em `dist/` |
 
 ## Publicação

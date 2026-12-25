@@ -1,6 +1,7 @@
 name: Verificar
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -25,4 +26,34 @@ jobs:
         if: failure()
         with:
           name: testes-de-navegador
+          path: test-results
+  outros-navegadores:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Firefox
+            maquina: ubuntu-latest
+            motor: firefox
+            projetos: --project=firefox
+          - nome: Safari
+            maquina: macos-latest
+            motor: webkit
+            projetos: --project=safari --project=iphone
+    name: ${{ matrix.nome }}
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.motor }}
+      - run: npx playwright test ${{ matrix.projetos }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: testes-${{ matrix.motor }}
           path: test-results
