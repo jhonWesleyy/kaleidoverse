@@ -1,4 +1,5 @@
 import { type RefObject, useState } from 'react';
+import { soundSupported } from '../audio/Ambience';
 import { MIRRORS, PALETTE_NAMES } from '../experiences/kaleidoscope/options';
 import type { Stage } from '../stage/Stage';
 import { LEVELS, type QualityChoice } from '../stage/quality';
@@ -16,7 +17,7 @@ const QUALITIES: readonly { name: string; value: QualityChoice }[] = [
 ];
 
 export function SettingsPanel({ stageRef }: { stageRef: RefObject<Stage | null> }) {
-  const { mirrors, palette, quality, calm, set } = useApp();
+  const { mirrors, palette, quality, calm, sound, volume, set } = useApp();
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
 
   return (
@@ -40,6 +41,22 @@ export function SettingsPanel({ stageRef }: { stageRef: RefObject<Stage | null> 
       </label>
       <Options label="Atmosfera" options={PALETTES} value={palette} onChange={(value) => set({ palette: value })} />
       <Options label="Qualidade" options={QUALITIES} value={quality} onChange={(value) => set({ quality: value })} />
+      {soundSupported() && (
+        <label className="block font-medium">
+          <span className="flex justify-between">
+            Volume do som <span className="font-normal text-soft">{sound ? `${volume}%` : 'Som desligado'}</span>
+          </span>
+          <input
+            type="range"
+            className="h-11 w-full cursor-pointer accent-accent"
+            min={0}
+            max={100}
+            step={5}
+            value={volume}
+            onChange={(e) => set({ volume: Number(e.target.value) })}
+          />
+        </label>
+      )}
       <div className="flex items-center justify-between gap-3 text-sm text-soft">
         <p>
           <strong className="block text-ink">Movimento reduzido</strong>Viagem lenta, sem balanço
@@ -52,7 +69,7 @@ export function SettingsPanel({ stageRef }: { stageRef: RefObject<Stage | null> 
       <p className="text-sm text-soft">
         {touch
           ? 'Arraste para cima ou para baixo para viajar e para os lados para girar. Use dois dedos em pinça para acelerar.'
-          : 'Mova o mouse para curvar o corredor, role para viajar, arraste para girar. Teclado: setas, espaço para pausar, E para embaralhar, A para ajustes, Esc para sair.'}
+          : 'Mova o mouse para curvar o corredor, role para viajar, arraste para girar. Teclado: setas, espaço para pausar, E para embaralhar, S para o som, A para ajustes, Esc para sair.'}
       </p>
     </section>
   );
