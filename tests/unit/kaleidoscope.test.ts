@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gateView } from '../../src/experiences/kaleidoscope/gateView';
 import { flashLimit } from '../../src/experiences/kaleidoscope/flashLimit';
-import { MOODS } from '../../src/experiences/kaleidoscope/score';
+import { MOODS, pitch } from '../../src/experiences/kaleidoscope/score';
 import { CORRIDOR_LENGTH, Motion } from '../../src/experiences/kaleidoscope/motion';
 import { PALETTE_NAMES } from '../../src/experiences/kaleidoscope/options';
 import { PALETTES } from '../../src/experiences/kaleidoscope/palettes';
@@ -113,6 +113,15 @@ describe('limitador de flashes', () => {
   });
   it('nunca trava a imagem', () => {
     expect(flashLimit(0, true)).toBeGreaterThan(1 / 255);
+  });
+});
+
+describe('som', () => {
+  it('é afinado com o Lá em 432 Hz', () => {
+    expect(pitch(0)).toBe(432);
+    // Ré, Si, Fá e Dó graves: as notas base de Vitral, Abissal, Opala e Eclipse.
+    const roots = [72.08, 60.61, 85.72, 64.22];
+    MOODS.forEach((mood, i) => expect(pitch(mood.root)).toBeCloseTo(roots[i] ?? 0, 1));
   });
 });
 

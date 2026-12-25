@@ -5,7 +5,7 @@ interface Mood {
   readonly pad: readonly number[];
   /** Notas dos sinos de vidro, em semitons a partir da base. */
   readonly bells: readonly number[];
-  /** Nota base, em hertz. */
+  /** Nota base, em semitons a partir do Lá de referência. */
   readonly root: number;
   /** Até onde o fundo tem brilho, em hertz. */
   readonly bright: number;
@@ -15,16 +15,19 @@ interface Mood {
   readonly ring: number;
 }
 
+/** Lá de referência, em hertz. O padrão dos instrumentos é 440. */
+export const TUNING = 432;
+
 /** Uma para cada paleta, na mesma ordem. */
 export const MOODS: readonly [Mood, ...Mood[]] = [
   // Vitral: quente e aberto, como uma nave de catedral.
-  { root: 73.42, pad: [0, 7, 12, 16, 21, 26], bells: [36, 38, 40, 43, 45, 48, 50, 52], bright: 1100, every: 2.6, ring: 1 },
+  { root: -31, pad: [0, 7, 12, 16, 21, 26], bells: [36, 38, 40, 43, 45, 48, 50, 52], bright: 1100, every: 2.6, ring: 1 },
   // Abissal: grave e distante, sinos raros e longos.
-  { root: 61.74, pad: [0, 7, 15, 19, 22, 26], bells: [31, 34, 36, 38, 43, 46, 48], bright: 620, every: 4.2, ring: 1.6 },
+  { root: -34, pad: [0, 7, 15, 19, 22, 26], bells: [31, 34, 36, 38, 43, 46, 48], bright: 620, every: 4.2, ring: 1.6 },
   // Opala: claro e leve, quase uma caixa de música.
-  { root: 87.31, pad: [0, 7, 16, 19, 23, 30], bells: [40, 42, 43, 47, 50, 52, 54, 55], bright: 1500, every: 2, ring: 0.8 },
+  { root: -28, pad: [0, 7, 16, 19, 23, 30], bells: [40, 42, 43, 47, 50, 52, 54, 55], bright: 1500, every: 2, ring: 0.8 },
   // Eclipse: tenso, com o meio-tom sobre a base.
-  { root: 65.41, pad: [0, 7, 12, 13, 19, 24], bells: [31, 32, 36, 39, 43, 44, 48], bright: 760, every: 3.4, ring: 1.3 },
+  { root: -33, pad: [0, 7, 12, 13, 19, 24], bells: [31, 32, 36, 39, 43, 44, 48], bright: 760, every: 3.4, ring: 1.3 },
 ];
 
 /** Proporções dos modos de vibração de uma taça: é isso que faz soar como vidro. */
@@ -45,7 +48,8 @@ const PIECES = 11;
 const TUMBLE = 1.1;
 const TUMBLE_GAP = 0.4;
 
-const semitones = (n: number) => 2 ** (n / 12);
+/** Frequência de uma nota, em semitons a partir do Lá de referência. */
+export const pitch = (note: number) => TUNING * 2 ** (note / 12);
 
 /** Som do corredor: um fundo que respira, sinos de vidro que ecoam de um lado ao outro e o ar da viagem. */
 export class KaleidoscopeScore implements Score {
@@ -111,7 +115,7 @@ export class KaleidoscopeScore implements Score {
     let index = Math.floor(this.random() * mood.bells.length);
     if (index === this.lastNote) index = (index + 1) % mood.bells.length;
     this.lastNote = index;
-    return mood.root * semitones(mood.bells[index] ?? 36);
+    return pitch(mood.root + (mood.bells[index] ?? 36));
   }
 
   private bell(at: number, frequency: number, strength: number, ring: number, soft: boolean) {
@@ -120,11 +124,11 @@ export class KaleidoscopeScore implements Score {
     pan.connect(this.echo);
     const attack = soft ? 0.07 : 0.006;
     for (const { ratio, level, decay } of GLASS) {
-      const pitch = frequency * ratio;
-      if (pitch > 11000) continue;
+      const partial = frequency * ratio;
+      if (partial > 11000) continue;
       const fall = decay * ring;
       const end = at + attack + fall * 5.5;
-      const tone = new OscillatorNode(this.ctx, { frequency: pitch, detune: this.random() * 6 - 3 });
+      const tone = new OscillatorNode(this.ctx, { frequency: partial, detune: this.random() * 6 - 3 });
       const gain = new GainNode(this.ctx, { gain: 0 });
       gain.gain.setValueAtTime(0, at);
       gain.gain.linearRampToValueAtTime(BELL_LEVEL * strength * level, at + attack);
@@ -172,7 +176,7 @@ export class KaleidoscopeScore implements Score {
       const depth = new GainNode(ctx, { gain: i === 0 ? 0.15 : 0.42 });
       depth.connect(swell.gain);
       start({ frequency: 1 / (13 + ((i * 7) % 17)) }, depth);
-      const frequency = mood.root * semitones(note);
+      const frequency = pitch(mood.root + note);
       start({ type: 'triangle', frequency, detune: -4 }, swell);
       start({ type: 'triangle', frequency, detune: 5 }, swell);
     });
