@@ -59,6 +59,13 @@ const STILL: Movement = { pace: 0, shakes: 0 };
 
 export const soundSupported = () => 'AudioContext' in globalThis;
 
+/**
+ * Segundos entre o relógio do áudio e o que sai nas caixas. No Firefox, ler outputLatency a cada quadro
+ * trava a página, às vezes por minutos: ali vale só a parte do atraso que é barata de ler.
+ */
+const speakerDelay = (ctx: AudioContext) =>
+  (navigator.userAgent.includes('Firefox') ? 0 : ctx.outputLatency) || ctx.baseLatency || 0;
+
 /** O ouvido percebe o volume em curva, não em linha reta. */
 export const loudness = (volume: number) => (Math.min(100, Math.max(0, volume)) / 100) ** 2;
 
@@ -89,7 +96,7 @@ export class Ambience {
   listen(): Resonance {
     const { ctx, score, state } = this;
     if (!ctx || !score || !this.playing || ctx.state !== 'running' || state.volume <= 0) return SILENCE;
-    return score.hear(ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0));
+    return score.hear(ctx.currentTime - speakerDelay(ctx));
   }
 
   /** Precisa rodar dentro do clique ou toque: os navegadores só liberam som nesse momento. */

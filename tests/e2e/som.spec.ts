@@ -9,11 +9,8 @@ const enter = async (page: Page) => {
 /** Estado do áudio: nulo enquanto a página nem criou um contexto. */
 const audio = (page: Page) => page.evaluate(() => window.__som?.ambience.output?.context.state ?? null);
 
-/**
- * Espera o som começar. O Firefox leva 2 s para abrir a saída de áudio no Linux, mesmo em uma página vazia,
- * e em um servidor lento isso já passou dos 5 s que o Playwright espera por padrão.
- */
-const playing = (page: Page) => expect.poll(() => audio(page), { timeout: 20_000 }).toBe('running');
+/** Espera o som começar. O Firefox leva até 2 s para abrir a saída de áudio no Linux, mesmo em uma página vazia. */
+const playing = (page: Page) => expect.poll(() => audio(page), { timeout: 10_000 }).toBe('running');
 
 /** Maior amplitude que sai para as caixas durante um instante. */
 const loudest = (page: Page) =>
