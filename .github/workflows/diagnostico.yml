@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         codigo: [main, som-e-imagem]
-        vez: [1]
+        vez: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
