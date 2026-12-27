@@ -8,7 +8,7 @@ test.use({ viewport: { width: 240, height: 150 } });
 const LIMIT = 0.125;
 
 for (const [palette, name] of ['Vitral', 'Abissal', 'Opala', 'Eclipse'].entries()) {
-  test(`${name} não passa do limite de flashes, nem com uso forçado`, async ({ page }) => {
+  for (const sound of [false, true]) test(`${name}${sound ? ' com som' : ''} não passa do limite de flashes, nem com uso forçado`, async ({ page }) => {
     await page.addInitScript((palette) => {
       const state = { mirrors: 6, palette, quality: 'baixa', calm: false };
       localStorage.setItem('kaleidoverse', JSON.stringify({ state, version: 0 }));
@@ -16,9 +16,9 @@ for (const [palette, name] of ['Vitral', 'Abissal', 'Opala', 'Eclipse'].entries(
     await page.goto('/');
     await page.waitForFunction(() => window.__palco?.renderer.info.memory.textures);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    const { general, red } = await page.evaluate(measureFlashes, { seconds: 6, stress: true });
+    const { general, red } = await page.evaluate(measureFlashes, { seconds: 6, stress: true, sound });
     test.info().annotations.push({ type: 'medida', description: `geral ${general.toFixed(3)}, vermelho ${red.toFixed(3)}` });
-    console.log(`${name}: geral ${(general * 100).toFixed(1)}%, vermelho ${(red * 100).toFixed(1)}%`);
+    console.log(`${name}${sound ? ' com som' : ''}: geral ${(general * 100).toFixed(1)}%, vermelho ${(red * 100).toFixed(1)}%`);
     expect(general).toBeLessThan(LIMIT);
     expect(red).toBeLessThan(LIMIT);
   });

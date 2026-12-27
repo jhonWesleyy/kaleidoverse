@@ -10,6 +10,7 @@ uniform float t;
 uniform vec2 seed;
 uniform vec3 pal[5];
 uniform vec3 wire;
+uniform vec3 lit[8];     // peças acesas pelos sinos: célula e brilho
 uniform float spread;   // 0: uma família por vez; 1: as três convivem no ladrilho
 
 vec2 h22(vec2 p) { vec3 a = fract(p.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
@@ -144,6 +145,14 @@ void main() {
   n += there * bubble / size * smoothstep(1.15, .85, bd) * smoothstep(.2, .9, bd) * .9;
   c *= 1. + there * (.35 * smoothstep(.6, .0, bd) - .35 * smoothstep(.25, .0, abs(bd - 1.)));
   c *= .38 + .62 * smoothstep(.015, .15, border);
+
+  // O sino acende a peça por dentro, mais forte no meio do que junto ao chumbo
+  float shine = 0.;
+  for (int i = 0; i < 8; i++) if (lit[i].xy == cell) shine += lit[i].z;
+  if (shine > 0.) {
+    shine *= smoothstep(.0, .22, e);
+    c = c * (1. + 2.4 * shine) + pal[ci] * .7 * shine;
+  }
 
   // Filigrana: flor da vida
   float mask = smoothstep(.1, .5, sin(p.x * .9 + seed.y) + sin(p.y * 1.1 - t * .12)) * (1. - .8 * fam.z);

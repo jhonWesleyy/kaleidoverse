@@ -24,7 +24,7 @@ export function App() {
   const [failure, setFailure] = useState<string | null>(null);
   const idle = useIdle(started && !paused && !panelOpen);
 
-  const followMovement = useSound();
+  const ambience = useSound();
   useAddress();
 
   const refresh = useCallback(() => stageRef.current?.refresh(), []);
@@ -90,7 +90,7 @@ export function App() {
 
   return (
     <>
-      <StageView key={visit} stageRef={stageRef} holeRef={holeRef} onMovement={followMovement} onFail={setFailure} />
+      <StageView key={visit} stageRef={stageRef} holeRef={holeRef} ambience={ambience} onFail={setFailure} />
       {started && (
         <>
           <Meter />

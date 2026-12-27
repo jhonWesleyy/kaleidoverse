@@ -3,7 +3,7 @@ import { Ambience, soundSupported } from '../audio/Ambience';
 import { KaleidoscopeScore } from '../experiences/kaleidoscope/score';
 import { useApp } from '../store/settings';
 
-/** Liga o som às escolhas da pessoa. Devolve por onde a cena conta o seu movimento. */
+/** Liga o som às escolhas da pessoa. Devolve por onde a cena conta o seu movimento e por onde ouve o que toca. */
 export function useSound() {
   const [ambience] = useState(() => new Ambience((ctx, out) => new KaleidoscopeScore(ctx, out)));
 
@@ -28,5 +28,5 @@ export function useSound() {
     };
   }, [ambience]);
 
-  return ambience.follow;
+  return ambience;
 }

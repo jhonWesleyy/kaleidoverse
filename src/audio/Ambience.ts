@@ -11,10 +11,32 @@ export interface SoundSettings {
   readonly calm: boolean;
 }
 
+/** Um sino tocado. */
+export interface Strike {
+  /** Quando soa, em segundos do contexto. */
+  readonly at: number;
+  /** Em semitons. */
+  readonly note: number;
+  /** De 0 a 1. */
+  readonly strength: number;
+}
+
+/** O que se ouve agora, para a imagem acompanhar. */
+export interface Resonance {
+  /** Força do acorde de fundo, de 0 a 1. Muda ao longo de vários segundos. */
+  readonly chord: number;
+  /** Os sinos que soaram desde a última pergunta. */
+  readonly strikes: readonly Strike[];
+}
+
+export const SILENCE: Resonance = { chord: 0, strikes: [] };
+
 /** Música gerada ao vivo. Escreve sempre um pouco à frente do relógio do áudio. */
 export interface Score {
   /** Agenda o que acontece entre `from` e `to`, em segundos do contexto. */
   write(from: number, to: number, settings: SoundSettings, movement: Movement): void;
+  /** O que soa no instante `now`. Cada sino é contado uma vez só. */
+  hear(now: number): Resonance;
 }
 
 export interface SoundState extends SoundSettings {
@@ -62,6 +84,13 @@ export class Ambience {
   readonly follow = (movement: Movement | null) => {
     this.movement = movement ?? STILL;
   };
+
+  /** Chamado a cada quadro pela cena. Desconta o atraso até as caixas, que em fones sem fio é grande. */
+  listen(): Resonance {
+    const { ctx, score, state } = this;
+    if (!ctx || !score || !this.playing || ctx.state !== 'running' || state.volume <= 0) return SILENCE;
+    return score.hear(ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0));
+  }
 
   /** Precisa rodar dentro do clique ou toque: os navegadores só liberam som nesse momento. */
   update(state: SoundState) {

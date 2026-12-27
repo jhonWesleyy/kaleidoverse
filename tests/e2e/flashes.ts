@@ -15,9 +15,11 @@ export interface FlashRun {
   seconds: number;
   /** Mexe na cena com mais força do que uma pessoa mexeria. */
   stress: boolean;
+  /** Toca sinos fortes sem parar e um acorde que muda mais rápido do que o de verdade. */
+  sound?: boolean;
 }
 
-export function measureFlashes({ seconds, stress }: FlashRun): { general: number; red: number } {
+export function measureFlashes({ seconds, stress, sound = false }: FlashRun): { general: number; red: number } {
   const stage = window.__palco;
   if (!stage) throw new Error('palco');
   stage.halt();
@@ -95,6 +97,11 @@ export function measureFlashes({ seconds, stress }: FlashRun): { general: number
       const second = frame / fps;
       stage.input.push(Math.floor(second / 2.5) % 2 ? -3 : 3, Math.sin(second * 3));
       if (frame % 45 === 20) stage.input.requestShake();
+    }
+    if (sound && window.__som) {
+      const strikes = frame % 4 === 0 ? [{ at: 0, note: (frame * 7) % 23, strength: 1 }] : [];
+      const chord = Math.floor(frame / 5) % 2;
+      window.__som.ambience.listen = () => ({ chord, strikes });
     }
     stage.step(1 / fps);
     gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);

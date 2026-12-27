@@ -92,6 +92,39 @@ test('lembra a escolha e o volume, mas espera a entrada para tocar', async ({ pa
   await expect(page.getByRole('slider', { name: 'Volume do som' })).toHaveValue('90');
 });
 
+test('os sinos chegam à imagem uma vez cada, e calam junto com o som', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  const heard = (seconds: number) =>
+    page.evaluate(async (seconds) => {
+      const stage = window.__palco;
+      const ambience = window.__som?.ambience;
+      if (!stage || !ambience) throw new Error('som');
+      stage.halt();
+      const bells: number[] = [];
+      let chord = 0;
+      for (const end = performance.now() + seconds * 1000; performance.now() < end; ) {
+        await new Promise((done) => setTimeout(done, 16));
+        const now = ambience.listen();
+        chord = Math.max(chord, now.chord);
+        bells.push(...now.strikes.map(({ at }) => at));
+      }
+      return { bells, chord };
+    }, seconds);
+
+  expect(await heard(0.3)).toEqual({ bells: [], chord: 0 });
+  await page.keyboard.press('s');
+  await expect.poll(() => audio(page)).toBe('running');
+  const { bells, chord } = await heard(12);
+  expect(bells.length).toBeGreaterThan(1);
+  expect(new Set(bells).size).toBe(bells.length);
+  expect(chord).toBeGreaterThan(0.2);
+
+  await page.keyboard.press('s');
+  await expect.poll(() => audio(page)).toBe('suspended');
+  expect(await heard(0.3)).toEqual({ bells: [], chord: 0 });
+});
+
 test('nenhuma atmosfera estala, nem viajando e embaralhando sem parar', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.__som);
