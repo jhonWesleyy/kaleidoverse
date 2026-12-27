@@ -109,8 +109,8 @@ describe('portal', () => {
 
 describe('limitador de flashes', () => {
   it('cresce com o tempo do quadro e é mais rígido no movimento reduzido', () => {
-    expect(flashLimit(0.05, false)).toBeCloseTo(0.065);
-    expect(flashLimit(0.05, true)).toBeCloseTo(0.03);
+    expect(flashLimit(0.05, false)).toBeCloseTo(0.0575, 4);
+    expect(flashLimit(0.05, true)).toBeCloseTo(0.03, 4);
   });
   it('nunca trava a imagem', () => {
     expect(flashLimit(0, true)).toBeGreaterThan(1 / 255);
@@ -155,6 +155,7 @@ describe('peças acesas pelos sinos', () => {
     lights.advance(1 / 60, [strike(5)], [3.2, 8], false);
     run(lights, 0.2);
     expect(brightest(lights)).toBeGreaterThan(0.75);
+    expect(flashLimit(1 / 60, false, lights.total)).toBeLessThan(flashLimit(1 / 60, false));
     run(lights, 1);
     expect(brightest(lights)).toBeGreaterThan(0.25);
     run(lights, 6);

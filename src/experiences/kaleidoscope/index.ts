@@ -151,7 +151,7 @@ export class Kaleidoscope implements Experience {
     const crossing = !frame.still && frame.gate.progress < 1;
     const size = this.targets?.scene;
     if (size) this.view = gateView(frame.gate, size.width, size.height, frame.settings.calm);
-    this.limit = this.fresh || (frame.still && frame.dt === 0) ? 1 : flashLimit(frame.dt, frame.settings.calm || crossing);
+    this.limit = this.fresh || (frame.still && frame.dt === 0) ? 1 : flashLimit(frame.dt, frame.settings.calm || crossing, this.pieceLights.total);
   }
 
   render() {

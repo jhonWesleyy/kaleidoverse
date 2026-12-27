@@ -27,6 +27,11 @@ export class PieceLights {
     return this.slots;
   }
 
+  /** O quanto o conjunto está aceso, de 0 a 1. */
+  get total() {
+    return Math.min(1, this.slots.reduce((sum, { level }) => sum + level, 0));
+  }
+
   advance(dt: number, strikes: readonly Strike[], [seedX, seedY]: readonly [number, number], calm: boolean) {
     const left = Math.floor(seedX);
     const bottom = Math.floor(seedY);

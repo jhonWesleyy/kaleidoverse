@@ -151,7 +151,7 @@ void main() {
   for (int i = 0; i < 8; i++) if (lit[i].xy == cell) shine += lit[i].z;
   if (shine > 0.) {
     shine *= smoothstep(.0, .22, e);
-    c = c * (1. + 2.4 * shine) + pal[ci] * .7 * shine;
+    c += (c * 2.4 + pal[ci] * .7) * shine / (1. + 1.6 * dot(c, vec3(.3, .6, .1)));   // o vidro que já é claro ganha menos
   }
 
   // Filigrana: flor da vida

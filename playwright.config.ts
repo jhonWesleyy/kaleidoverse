@@ -13,6 +13,8 @@ export default defineConfig({
   timeout: 60_000,
   workers: 1,
   forbidOnly: !!process.env.CI,
+  // Uma linha por teste, com a duração: ajuda a separar servidor lento de defeito.
+  reporter: 'list',
   use: { baseURL: 'http://localhost:4174', trace: 'retain-on-failure' },
   projects: [
     { name: 'computador', use: { viewport: SMALL, launchOptions: chromium }, grepInvert: /@so-celular/ },
