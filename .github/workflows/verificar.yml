@@ -1,6 +1,7 @@
 name: Verificar
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -25,4 +26,43 @@ jobs:
         if: failure()
         with:
           name: testes-de-navegador
+          path: test-results
+  outros-navegadores:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Firefox
+            maquina: ubuntu-latest
+            motor: firefox
+            projetos: --project=firefox --headed
+            # Sem janela, o Firefox no Linux não oferece WebGL: usa uma tela virtual.
+            tela: xvfb-run -a
+          - nome: Safari
+            maquina: macos-latest
+            motor: webkit
+            projetos: --project=safari --project=iphone
+    name: ${{ matrix.nome }}
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.motor }}
+      # O servidor não tem placa de som, e sem uma o Firefox nunca inicia o áudio.
+      - if: matrix.motor == 'firefox'
+        run: sudo apt-get install -y pulseaudio && pulseaudio --start && pactl load-module module-null-sink
+      - run: ${{ matrix.tela }} npx playwright test ${{ matrix.projetos }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: ${{ matrix.tela && '1' || '' }}
+      - if: failure()
+        run: head -n 60 test-results/*/error-context.md
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: testes-${{ matrix.motor }}
           path: test-results
