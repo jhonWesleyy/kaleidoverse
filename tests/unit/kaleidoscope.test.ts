@@ -3,6 +3,7 @@ import { gateView } from '../../src/experiences/kaleidoscope/gateView';
 import { flashLimit } from '../../src/experiences/kaleidoscope/flashLimit';
 import { MOODS, pitch } from '../../src/experiences/kaleidoscope/score';
 import { CORRIDOR_LENGTH, Motion } from '../../src/experiences/kaleidoscope/motion';
+import { LIGHTS, PieceLights } from '../../src/experiences/kaleidoscope/pieceLights';
 import { PALETTE_NAMES } from '../../src/experiences/kaleidoscope/options';
 import { PALETTES } from '../../src/experiences/kaleidoscope/palettes';
 import type { Frame } from '../../src/stage/experience';
@@ -108,8 +109,8 @@ describe('portal', () => {
 
 describe('limitador de flashes', () => {
   it('cresce com o tempo do quadro e é mais rígido no movimento reduzido', () => {
-    expect(flashLimit(0.05, false)).toBeCloseTo(0.065);
-    expect(flashLimit(0.05, true)).toBeCloseTo(0.03);
+    expect(flashLimit(0.05, false)).toBeCloseTo(0.0575, 4);
+    expect(flashLimit(0.05, true)).toBeCloseTo(0.03, 4);
   });
   it('nunca trava a imagem', () => {
     expect(flashLimit(0, true)).toBeGreaterThan(1 / 255);
@@ -137,5 +138,47 @@ describe('configurações', () => {
     expect(readSaved({ mirrors: 9, palette: 3, quality: 'baixa', calm: false, sound: true, volume: 0 }, true)).toEqual({
       mirrors: 9, palette: 3, quality: 'baixa', calm: true, sound: true, volume: 0,
     });
+  });
+});
+
+describe('peças acesas pelos sinos', () => {
+  const strike = (note: number, strength = 1) => ({ at: 0, note, strength });
+  const run = (lights: PieceLights, seconds: number, calm = false) => {
+    for (let i = 0; i < seconds * 60; i++) lights.advance(1 / 60, [], [3.2, 8], calm);
+  };
+  const brightest = (lights: PieceLights) => Math.max(...lights.lights.map(({ level }) => level));
+
+  it('ficam apagadas em silêncio, acendem depressa e apagam devagar', () => {
+    const lights = new PieceLights();
+    run(lights, 1);
+    expect(brightest(lights)).toBe(0);
+    lights.advance(1 / 60, [strike(5)], [3.2, 8], false);
+    run(lights, 0.2);
+    expect(brightest(lights)).toBeGreaterThan(0.75);
+    expect(flashLimit(1 / 60, false, lights.total)).toBeLessThan(flashLimit(1 / 60, false));
+    run(lights, 1);
+    expect(brightest(lights)).toBeGreaterThan(0.25);
+    run(lights, 6);
+    expect(brightest(lights)).toBeLessThan(0.01);
+  });
+
+  it('acendem menos e mais devagar no movimento reduzido', () => {
+    const lights = new PieceLights();
+    lights.advance(1 / 60, [strike(5)], [3.2, 8], true);
+    expect(brightest(lights)).toBeLessThan(0.05);
+    run(lights, 0.5, true);
+    expect(brightest(lights)).toBeLessThan(0.5);
+  });
+
+  it('nunca apagam de repente para dar lugar a outra', () => {
+    const lights = new PieceLights();
+    let before = lights.lights.map(({ level }) => level);
+    for (let i = 0; i < 600; i++) {
+      lights.advance(1 / 60, i % 3 ? [] : [strike(i / 3)], [3.2 + i / 90, 8], false);
+      const now = lights.lights.map(({ level }) => level);
+      expect(now).toHaveLength(LIGHTS);
+      now.forEach((level, slot) => expect((before[slot] ?? 0) - level).toBeLessThan(0.1));
+      before = now;
+    }
   });
 });

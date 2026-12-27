@@ -110,11 +110,16 @@ function Measurement({ stageRef }: { stageRef: RefObject<Stage | null> }) {
 
   const copy = async () => {
     if (!report) return;
+    const hitches = stageRef.current?.hitches() ?? [];
+    const longest = hitches.slice(0, 4).map(({ ms, ago }) => `${round(ms)} ms há ${round(ago)} s`);
+    const { quality, sound } = useApp.getState();
     const text = [
       `Kaleidoscope: média ${round(report.average)} fps`,
       `piores quadros ${round(report.worst)} fps`,
       `${report.width}×${report.height}`,
-      `qualidade ${useApp.getState().quality} (nível ${report.level + 1} de ${LEVELS.length})`,
+      `engasgos ${hitches.length}${longest.length > 0 ? ` (${longest.join('; ')})` : ''}`,
+      `som ${sound ? 'ligado' : 'desligado'}`,
+      `qualidade ${quality} (nível ${report.level + 1} de ${LEVELS.length})`,
       `tela ${innerWidth}×${innerHeight} @${devicePixelRatio}`,
       `GPU ${stageRef.current?.gpuName ?? 'desconhecida'}`,
     ].join(', ');

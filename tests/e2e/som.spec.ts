@@ -9,6 +9,9 @@ const enter = async (page: Page) => {
 /** Estado do áudio: nulo enquanto a página nem criou um contexto. */
 const audio = (page: Page) => page.evaluate(() => window.__som?.ambience.output?.context.state ?? null);
 
+/** Espera o som começar. O Firefox leva até 2 s para abrir a saída de áudio no Linux, mesmo em uma página vazia. */
+const playing = (page: Page) => expect.poll(() => audio(page), { timeout: 10_000 }).toBe('running');
+
 /** Maior amplitude que sai para as caixas durante um instante. */
 const loudest = (page: Page) =>
   page.evaluate(async () => {
@@ -44,7 +47,7 @@ test('o som só começa quando a pessoa liga @celular', async ({ page }) => {
   // Pelo teclado: no servidor sem placa de vídeo os controles somem antes de o toque chegar.
   await button.press('Enter');
   await expect(button).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => audio(page)).toBe('running');
+  await playing(page);
   await expect.poll(() => loudest(page)).toBeGreaterThan(0.005);
 });
 
@@ -52,22 +55,22 @@ test('pausar, trocar de aba, desligar e sair silenciam', async ({ page }) => {
   await page.goto('/');
   await enter(page);
   await page.keyboard.press('s');
-  await expect.poll(() => audio(page)).toBe('running');
+  await playing(page);
 
   await page.keyboard.press(' ');
   await expect.poll(() => audio(page)).toBe('suspended');
   await page.keyboard.press(' ');
-  await expect.poll(() => audio(page)).toBe('running');
+  await playing(page);
 
   await hide(page, true);
   await expect.poll(() => audio(page)).toBe('suspended');
   await hide(page, false);
-  await expect.poll(() => audio(page)).toBe('running');
+  await playing(page);
 
   await page.keyboard.press('s');
   await expect.poll(() => audio(page)).toBe('suspended');
   await page.keyboard.press('s');
-  await expect.poll(() => audio(page)).toBe('running');
+  await playing(page);
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Kaleidoverse' })).toBeVisible();
@@ -87,9 +90,42 @@ test('lembra a escolha e o volume, mas espera a entrada para tocar', async ({ pa
   await page.waitForFunction(() => window.__som);
   expect(await audio(page)).toBeNull();
   await enter(page);
-  await expect.poll(() => audio(page)).toBe('running');
+  await playing(page);
   await page.keyboard.press('a');
   await expect(page.getByRole('slider', { name: 'Volume do som' })).toHaveValue('90');
+});
+
+test('os sinos chegam à imagem uma vez cada, e calam junto com o som', async ({ page }) => {
+  await page.goto('/');
+  await enter(page);
+  const heard = (seconds: number) =>
+    page.evaluate(async (seconds) => {
+      const stage = window.__palco;
+      const ambience = window.__som?.ambience;
+      if (!stage || !ambience) throw new Error('som');
+      stage.halt();
+      const bells: number[] = [];
+      let chord = 0;
+      for (const end = performance.now() + seconds * 1000; performance.now() < end; ) {
+        await new Promise((done) => setTimeout(done, 16));
+        const now = ambience.listen();
+        chord = Math.max(chord, now.chord);
+        bells.push(...now.strikes.map(({ at }) => at));
+      }
+      return { bells, chord };
+    }, seconds);
+
+  expect(await heard(0.3)).toEqual({ bells: [], chord: 0 });
+  await page.keyboard.press('s');
+  await playing(page);
+  const { bells, chord } = await heard(12);
+  expect(bells.length).toBeGreaterThan(1);
+  expect(new Set(bells).size).toBe(bells.length);
+  expect(chord).toBeGreaterThan(0.2);
+
+  await page.keyboard.press('s');
+  await expect.poll(() => audio(page)).toBe('suspended');
+  expect(await heard(0.3)).toEqual({ bells: [], chord: 0 });
 });
 
 test('nenhuma atmosfera estala, nem viajando e embaralhando sem parar', async ({ page }) => {

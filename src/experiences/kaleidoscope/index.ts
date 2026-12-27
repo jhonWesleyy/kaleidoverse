@@ -1,3 +1,4 @@
+import type { Resonance } from '../../audio/Ambience';
 import { type Texture, Vector2, Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import type { Experience, Frame, StageContext } from '../../stage/experience';
 import type { QualityLevel } from '../../stage/quality';
@@ -5,6 +6,7 @@ import { flashLimit } from './flashLimit';
 import { type GateView, gateView } from './gateView';
 import { Motion } from './motion';
 import { PALETTES } from './palettes';
+import { LIGHTS, PieceLights } from './pieceLights';
 import { FullscreenPass } from './passes/FullscreenPass';
 import { glassTarget, imageTarget } from './passes/targets';
 import blurShader from './shaders/blur.frag.glsl?raw';
@@ -28,6 +30,9 @@ const FAST_SEED = 0.002;
 /** Segundos até as cores assentarem depois de trocar de paleta. */
 const REPAINT = 2.5;
 
+/** Segundos que o brilho geral leva para alcançar o acorde. */
+const CHORD_EASE = 0.9;
+
 const texture = () => ({ value: null as Texture | null });
 const vec2 = () => ({ value: new Vector2() });
 const vec3 = () => ({ value: new Vector3() });
@@ -41,7 +46,9 @@ function createPasses() {
   const pal = { value: Array.from({ length: 5 }, () => new Vector3()) };
   const t = { value: 0 };
   return {
-    glass: new FullscreenPass(glassShader, { t, seed: vec2(), pal, wire, spread: { value: 1 } }),
+    glass: new FullscreenPass(glassShader, {
+      t, seed: vec2(), pal, wire, spread: { value: 1 }, lit: { value: Array.from({ length: LIGHTS }, () => new Vector3()) },
+    }),
     cosmos: new FullscreenPass(cosmosShader, { t, pal, deep, glow }),
     mirror: new FullscreenPass(mirrorShader, {
       pal, wire, simple: { value: false }, cosmos: texture(),
@@ -50,7 +57,7 @@ function createPasses() {
     }),
     blur: new FullscreenPass(blurShader, { src: texture(), dir: vec2(), first: { value: 0 } }),
     rays: new FullscreenPass(raysShader, { src: texture(), core: vec2() }),
-    tone: new FullscreenPass(toneShader, { src: texture(), bloom: texture(), prev: texture(), limit: { value: 1 } }),
+    tone: new FullscreenPass(toneShader, { src: texture(), bloom: texture(), prev: texture(), limit: { value: 1 }, chord: { value: 0 } }),
     portal: new FullscreenPass(portalShader, {
       deep, glow, wire, src: texture(), res: vec2(), center: vec2(), light: vec2(),
       radius: { value: 1 }, zoom: { value: 1 }, detail: { value: 1 }, plain: { value: 1 },
@@ -81,6 +88,8 @@ const paletteAt = (index: number) => PALETTES[index] ?? PALETTES[0];
 /** Corredor infinito de vitrais espelhados. */
 export class Kaleidoscope implements Experience {
   readonly motion = new Motion();
+  private readonly pieceLights = new PieceLights();
+  private chord = 0;
   private renderer!: WebGLRenderer;
   private quality!: QualityLevel;
   private halfFloat = false;
@@ -100,6 +109,9 @@ export class Kaleidoscope implements Experience {
   /** Verdadeiro quando o vidro e a nebulosa precisam ser refeitos por inteiro. */
   private stale = true;
   private drawnSeed: readonly [number, number] = [0, 0];
+
+  /** `listen` conta o que se ouve a cada quadro. Sem som, a imagem é a de sempre. */
+  constructor(private readonly listen: () => Resonance) {}
 
   async init({ renderer, quality }: StageContext) {
     this.renderer = renderer;
@@ -131,6 +143,7 @@ export class Kaleidoscope implements Experience {
   update(frame: Frame) {
     this.motion.advance(frame);
     this.paint(frame);
+    this.resonate(frame);
     const [x, y] = this.motion.seed;
     const moved = Math.hypot(x - this.drawnSeed[0], y - this.drawnSeed[1]);
     if (frame.dt === 0 || this.repaint > 0 || moved > FAST_SEED) this.stale = true;
@@ -138,7 +151,7 @@ export class Kaleidoscope implements Experience {
     const crossing = !frame.still && frame.gate.progress < 1;
     const size = this.targets?.scene;
     if (size) this.view = gateView(frame.gate, size.width, size.height, frame.settings.calm);
-    this.limit = this.fresh || (frame.still && frame.dt === 0) ? 1 : flashLimit(frame.dt, frame.settings.calm || crossing);
+    this.limit = this.fresh || (frame.still && frame.dt === 0) ? 1 : flashLimit(frame.dt, frame.settings.calm || crossing, this.pieceLights.total);
   }
 
   render() {
@@ -150,6 +163,7 @@ export class Kaleidoscope implements Experience {
     passes.glass.uniforms.t.value = motion.time;
     passes.glass.uniforms.seed.value.set(...motion.seed);
     passes.glass.uniforms.spread.value = quality.simple ? 0 : 1;
+    this.pieceLights.lights.forEach(({ x, y, level }, i) => passes.glass.uniforms.lit.value[i]?.set(x, y, level));
     this.renderSlow(glass);
 
     const mirror = passes.mirror.uniforms;
@@ -185,6 +199,7 @@ export class Kaleidoscope implements Experience {
     tone.bloom.value = bloomA.texture;
     tone.prev.value = previous.texture;
     tone.limit.value = this.limit;
+    tone.chord.value = this.chord;
     passes.tone.render(renderer, current);
 
     this.showThrough(current);
@@ -255,6 +270,13 @@ export class Kaleidoscope implements Experience {
     uniforms.dir.value.set(x, y);
     uniforms.first.value = first ? 1 : 0;
     this.passes.blur.render(this.renderer, to);
+  }
+
+  /** Os sinos acendem peças de vidro, e o acorde faz o brilho geral respirar. */
+  private resonate({ dt, settings }: Frame) {
+    const { chord, strikes } = this.listen();
+    this.pieceLights.advance(dt, strikes, this.motion.seed, settings.calm);
+    this.chord += (chord * (settings.calm ? 0.5 : 1) - this.chord) * (1 - Math.exp(-dt / CHORD_EASE));
   }
 
   /** Leva as cores aos poucos até a paleta escolhida. */

@@ -30,7 +30,7 @@ O site é só de arquivos estáticos e fica na Vercel. Com o repositório import
 - `src/store`: escolhas da pessoa, lembradas no navegador.
 - `src/stage`: o palco. Cuida do laço de quadros, da entrada e da qualidade automática, sem passar pelo React.
 - `src/audio`: liga, silencia e adormece o som, que só toca se a pessoa pedir.
-- `src/experiences/kaleidoscope`: a experiência, que segue o contrato de `src/stage/experience.ts`. O som dela é gerado ao vivo em `score.ts`, sem arquivos de áudio.
+- `src/experiences/kaleidoscope`: a experiência, que segue o contrato de `src/stage/experience.ts`. O som dela é gerado ao vivo em `score.ts`, sem arquivos de áudio, e acende peças de vidro por meio de `pieceLights.ts`.
 - `prototype`: o protótipo original, guardado como referência visual.
 
 ## Controles

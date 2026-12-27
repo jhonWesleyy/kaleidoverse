@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useRef } from 'react';
-import type { Movement } from '../audio/Ambience';
+import type { Ambience } from '../audio/Ambience';
 import type { Stage } from '../stage/Stage';
 import { useReport } from '../store/report';
 import { useApp } from '../store/settings';
@@ -7,13 +7,13 @@ import { useApp } from '../store/settings';
 interface Props {
   stageRef: RefObject<Stage | null>;
   holeRef: RefObject<HTMLElement | null>;
-  /** O movimento da cena, para o som acompanhar. Nulo quando ela sai. */
-  onMovement: (movement: Movement | null) => void;
+  /** A cena conta ao som como se move e ouve dele o que toca. */
+  ambience: Ambience;
   onFail: (reason: string) => void;
 }
 
 /** Liga o palco ao React: monta, entrega as configurações e desmonta. */
-export function StageView({ stageRef, holeRef, onMovement, onFail }: Props) {
+export function StageView({ stageRef, holeRef, ambience, onFail }: Props) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,7 +27,7 @@ export function StageView({ stageRef, holeRef, onMovement, onFail }: Props) {
         import('../experiences/kaleidoscope'),
       ]);
       if (cancelled || !host.current) return;
-      const kaleidoscope = new Kaleidoscope();
+      const kaleidoscope = new Kaleidoscope(() => ambience.listen());
       stage = new Stage(host.current, kaleidoscope, {
         label: 'Caleidoscópio generativo: um corredor infinito de vitrais espelhados',
         settings: useApp.getState,
@@ -35,7 +35,7 @@ export function StageView({ stageRef, holeRef, onMovement, onFail }: Props) {
         onReport: (report) => useReport.setState({ report }),
       });
       stageRef.current = stage;
-      onMovement(kaleidoscope.motion);
+      ambience.follow(kaleidoscope.motion);
       if (import.meta.env.MODE === 'e2e') window.__palco = stage;
       await stage.start();
       host.current.style.opacity = '1';
@@ -50,10 +50,10 @@ export function StageView({ stageRef, holeRef, onMovement, onFail }: Props) {
       cancelled = true;
       stage?.dispose();
       stageRef.current = null;
-      onMovement(null);
+      ambience.follow(null);
       useReport.setState({ report: null });
     };
-  }, [stageRef, holeRef, onMovement, onFail]);
+  }, [stageRef, holeRef, ambience, onFail]);
 
   return <div ref={host} className="fixed inset-0 opacity-0 transition-opacity duration-700" />;
 }

@@ -1,4 +1,4 @@
-import type { Movement, Score, SoundSettings } from '../../audio/Ambience';
+import type { Movement, Resonance, Score, SoundSettings, Strike } from '../../audio/Ambience';
 
 interface Mood {
   /** Notas longas do fundo, em semitons a partir da base. */
@@ -47,6 +47,13 @@ const CROSSFADE = 1.4;
 const PIECES = 11;
 const TUMBLE = 1.1;
 const TUMBLE_GAP = 0.4;
+/** Um sino que soou há mais tempo do que isto já não acende nada na imagem. */
+const LATE = 0.4;
+
+/** O balanço de cada nota do fundo: média, alcance e período em segundos. */
+const SWELL = 0.55;
+const swellDepth = (i: number) => (i === 0 ? 0.15 : 0.42);
+const swellPeriod = (i: number) => 13 + ((i * 7) % 17);
 
 /** Frequência de uma nota, em semitons a partir do Lá de referência. */
 export const pitch = (note: number) => TUNING * 2 ** (note / 12);
@@ -58,10 +65,11 @@ export class KaleidoscopeScore implements Score {
   private readonly echo: GainNode;
   private readonly air: GainNode;
   private readonly noise: AudioBuffer;
-  private pad: { palette: number; out: GainNode; sources: OscillatorNode[] } | null = null;
+  private pad: { palette: number; out: GainNode; sources: OscillatorNode[]; at: number; notes: number } | null = null;
   private nextBell: number;
   private lastNote = -1;
   private shakes: number | null = null;
+  private strikes: Strike[] = [];
   private tumbledAt = -Infinity;
 
   constructor(
@@ -90,6 +98,7 @@ export class KaleidoscopeScore implements Score {
 
   write(from: number, to: number, settings: SoundSettings, movement: Movement) {
     const { calm } = settings;
+    this.strikes = this.strikes.filter(({ at }) => at > from - LATE * 2);
     const mood = MOODS[settings.palette] ?? MOODS[0];
     if (this.pad?.palette !== settings.palette) this.changePad(settings.palette, mood, from);
 
@@ -105,17 +114,36 @@ export class KaleidoscopeScore implements Score {
 
     if (this.nextBell < from) this.nextBell = from;
     while (this.nextBell < to) {
-      this.bell(this.nextBell, this.pickNote(mood), 0.35 + 0.65 * this.random(), mood.ring, calm);
+      const note = this.pickNote(mood);
+      const strength = 0.35 + 0.65 * this.random();
+      this.strikes.push({ at: this.nextBell, note, strength });
+      this.bell(this.nextBell, pitch(note), strength, mood.ring, calm);
       const every = (mood.every * (calm ? 1.8 : 1)) / (1 + 1.8 * pace);
       this.nextBell += 0.25 + every * -Math.log(1 - 0.95 * this.random());
     }
+  }
+
+  hear(now: number): Resonance {
+    const strikes = this.strikes.filter(({ at }) => at <= now && at > now - LATE);
+    this.strikes = this.strikes.filter(({ at }) => at > now);
+    return { chord: this.chord(now), strikes };
+  }
+
+  /** A soma dos balanços das notas do fundo, que são os mesmos do som. */
+  private chord(now: number) {
+    if (!this.pad || now <= this.pad.at) return 0;
+    const { at, notes } = this.pad;
+    let sum = 0;
+    for (let i = 0; i < notes; i++) sum += swellDepth(i) * Math.sin((2 * Math.PI * (now - at)) / swellPeriod(i));
+    const swell = Math.min(1, Math.max(0, 0.5 + sum / notes / 0.4));
+    return swell * (1 - Math.exp(-(now - at) / CROSSFADE));
   }
 
   private pickNote(mood: Mood) {
     let index = Math.floor(this.random() * mood.bells.length);
     if (index === this.lastNote) index = (index + 1) % mood.bells.length;
     this.lastNote = index;
-    return pitch(mood.root + (mood.bells[index] ?? 36));
+    return mood.root + (mood.bells[index] ?? 36);
   }
 
   private bell(at: number, frequency: number, strength: number, ring: number, soft: boolean) {
@@ -146,8 +174,11 @@ export class KaleidoscopeScore implements Score {
     for (let i = 0; i < pieces; i++) {
       const progress = i / pieces;
       const when = at + TUMBLE * progress ** 1.4 + this.random() * 0.05;
-      const note = this.pickNote(mood) * 2 * (1 + (this.random() - 0.5) * 0.03);
-      this.bell(when, note, (0.65 - 0.45 * progress) * (0.6 + 0.4 * this.random()), 0.14 + 0.1 * progress, calm);
+      const note = this.pickNote(mood);
+      const frequency = pitch(note) * 2 * (1 + (this.random() - 0.5) * 0.03);
+      const strength = (0.65 - 0.45 * progress) * (0.6 + 0.4 * this.random());
+      this.strikes.push({ at: when, note, strength });
+      this.bell(when, frequency, strength, 0.14 + 0.1 * progress, calm);
     }
   }
 
@@ -171,16 +202,16 @@ export class KaleidoscopeScore implements Score {
     };
     mood.pad.forEach((note, i) => {
       const pan = new StereoPannerNode(ctx, { pan: i === 0 ? 0 : (i % 2 ? -1 : 1) * 0.55 });
-      const swell = new GainNode(ctx, { gain: 0.55 });
+      const swell = new GainNode(ctx, { gain: SWELL });
       swell.connect(pan).connect(filter);
-      const depth = new GainNode(ctx, { gain: i === 0 ? 0.15 : 0.42 });
+      const depth = new GainNode(ctx, { gain: swellDepth(i) });
       depth.connect(swell.gain);
-      start({ frequency: 1 / (13 + ((i * 7) % 17)) }, depth);
+      start({ frequency: 1 / swellPeriod(i) }, depth);
       const frequency = pitch(mood.root + note);
       start({ type: 'triangle', frequency, detune: -4 }, swell);
       start({ type: 'triangle', frequency, detune: 5 }, swell);
     });
-    this.pad = { palette, out, sources };
+    this.pad = { palette, out, sources, at, notes: mood.pad.length };
   }
 
   private retirePad(at: number) {

@@ -1,5 +1,14 @@
 const WINDOW_MS = 10_000;
 
+/** A partir desta duração, em milissegundos, a pessoa percebe o engasgo. */
+const HITCH = 40;
+
+export interface Hitch {
+  readonly ms: number;
+  /** Há quantos segundos aconteceu. */
+  readonly ago: number;
+}
+
 const fpsOf = (times: readonly number[]) => (1000 * times.length) / times.reduce((a, b) => a + b, 0);
 
 /** Guarda a duração dos quadros dos últimos 10 segundos. */
@@ -24,6 +33,17 @@ export class FrameStats {
   current(): number | null {
     const recent = this.times.slice(-30);
     return recent.length < 5 ? null : fpsOf(recent);
+  }
+
+  /** Os quadros que engasgaram, do mais longo para o mais curto. */
+  hitches(): Hitch[] {
+    let after = 0;
+    const found: Hitch[] = [];
+    for (const ms of [...this.times].reverse()) {
+      if (ms >= HITCH) found.push({ ms, ago: after / 1000 });
+      after += ms;
+    }
+    return found.sort((a, b) => b.ms - a.ms);
   }
 
   /** Média e fps do 1% de quadros mais lentos. */
