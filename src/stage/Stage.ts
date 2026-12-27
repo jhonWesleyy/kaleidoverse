@@ -122,6 +122,11 @@ export class Stage {
     this.gate.skip();
   }
 
+  /** Os engasgos dos últimos 10 segundos, para a medição copiada. */
+  hitches() {
+    return this.stats.hitches();
+  }
+
   /** Interrompe o laço. Usado pelos testes, que avançam o tempo com step. */
   halt() {
     cancelAnimationFrame(this.request);
