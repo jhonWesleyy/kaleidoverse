@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         codigo: [main, som-e-imagem]
-        vez: [1, 2]
+        vez: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -22,5 +22,5 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci && npx playwright install --with-deps firefox
       - run: sudo apt-get install -y pulseaudio && pulseaudio --start && pactl load-module module-null-sink
-      - run: cp diag/diag.spec.ts tests/e2e/ && nproc && xvfb-run -a npx playwright test tests/e2e/diag.spec.ts --project=firefox --headed --reporter=list
+      - run: xvfb-run -a npx playwright test tests/e2e/kaleidoscope.spec.ts tests/e2e/som.spec.ts --project=firefox --headed --reporter=list
         env: { LIBGL_ALWAYS_SOFTWARE: "1" }
